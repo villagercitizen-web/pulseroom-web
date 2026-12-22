@@ -116,12 +116,12 @@
       chatBox.scrollTop = chatBox.scrollHeight;
     }
 
-    if (typeof globalChannel !== 'undefined') {
-      globalChannel.on('presence', { event: 'sync' }, () => {
-        const count = Object.keys(globalChannel.presenceState()).length;
-        onlineEl.textContent = `${count} online`;
-      });
-    }
+   if (typeof globalChannel !== 'undefined') {
+  globalChannel.on('presence', { event: 'sync' }, () => {
+    const count = Object.keys(globalChannel.presenceState()).length;
+    onlineEl.textContent = `${count} online`;
+  });
+}
 
     document.getElementById('matchBtn').addEventListener('click', () => {
       const demoRoom = 'public-lobby';
