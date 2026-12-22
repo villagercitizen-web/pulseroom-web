@@ -8,7 +8,6 @@ const SUPABASE_URL = 'https://ofdrxnqjstkswbtulkbl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp';
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
 // 2. Guest-er jonno temporary random ID toiri
 let myGuestId = 'guest_' + Math.random().toString(36).substring(2, 10);
 let currentRoomId = null;
