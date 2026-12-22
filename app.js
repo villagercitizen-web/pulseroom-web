@@ -2,12 +2,12 @@
 // PulseRoom - Step 3: Guest Mode & Random Chat
 // ==========================================
 
-// 1. Tomar Supabase Project URL ar Anon Key ekhane bosao
-const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+// 1. Tomar Supabase Project URL ar Publishable/Anon Key ekhane bosao
+const SUPABASE_URL = 'https:sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp';
 
-const supabaseClient = supabase.createClient('sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp.supabase.co', 'sb_secret_bYZ8_H0z5Zr3QPqL6BMLIA_5o8yQd1k'
-);
+const supabaseClient = window.supabase.createClient('sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp', 'sb_secret_bYZ8_H0z5Zr3QPqL6BMLIA_5o8yQd1k
+');
 
 // 2. Guest-er jonno temporary random ID toiri
 let myGuestId = 'guest_' + Math.random().toString(36).substring(2, 10);
