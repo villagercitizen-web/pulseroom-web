@@ -14,24 +14,27 @@ let currentRoomId = null;
 let roomChannel = null;
 
 // 3. Global Presence (Online koyjon ache seta gonar jonno)
+// 3. Global Presence (Online koyjon ache seta gonar jonno)
 const globalChannel = supabaseClient.channel('global-presence', {
   config: { presence: { key: myGuestId } }
 });
 
+function updateOnlineCount() {
+  const state = globalChannel.presenceState();
+  const onlineCount = Object.keys(state).length;
+  console.log('Total Online:', onlineCount);
+  const el = document.getElementById('onlineCount');
+  if (el) el.textContent = `${onlineCount} online`;
+}
+
 globalChannel
-  .on('presence', { event: 'sync' }, () => {
-    const state = globalChannel.presenceState();
-    const onlineCount = Object.keys(state).length;
-    console.log('Total Online:', onlineCount);
-    const el = document.getElementById('onlineCount');
-    if (el) el.textContent = `${onlineCount} online`;
-  })
+  .on('presence', { event: 'sync' }, updateOnlineCount)
   .subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
       await globalChannel.track({ user_id: myGuestId, role: 'guest' });
+      updateOnlineCount();
     }
   });
-
 // 4. Random Room-e Join kora (Text-Only Broadcast)
 function joinRandomChat(roomId) {
   currentRoomId = roomId;
