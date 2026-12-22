@@ -3,11 +3,11 @@
 // ==========================================
 
 // 1. Tomar Supabase Project URL ar Publishable/Anon Key ekhane bosao
-const SUPABASE_URL = 'https:sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp.supabase.co';
+// Project URL dekhte hobe: https://<project-ref>.supabase.co
+const SUPABASE_URL = 'https://ofdrxnqjstkswbtulkbl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp';
 
-const supabaseClient = window.supabase.createClient('sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp', 'sb_secret_bYZ8_H0z5Zr3QPqL6BMLIA_5o8yQd1k
-');
+const supabaseClient = window.supabase.createClient('ofdrxnqjstkswbtulkbl', 'sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp');
 
 // 2. Guest-er jonno temporary random ID toiri
 let myGuestId = 'guest_' + Math.random().toString(36).substring(2, 10);
@@ -24,7 +24,8 @@ globalChannel
     const state = globalChannel.presenceState();
     const onlineCount = Object.keys(state).length;
     console.log('Total Online:', onlineCount);
-    // Pore UI te ei number ta dekhano hobe
+    const el = document.getElementById('onlineCount');
+    if (el) el.textContent = `${onlineCount} online`;
   })
   .subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
@@ -43,7 +44,6 @@ function joinRandomChat(roomId) {
   roomChannel
     .on('broadcast', { event: 'chat-message' }, (payload) => {
       console.log('New message:', payload.payload);
-      // Message gulo database-e save hobe na, shudhu screen-e dekhabe
     })
     .subscribe();
 }
@@ -66,10 +66,8 @@ async function leaveAndWipeChat() {
   }
   currentRoomId = null;
   console.log('Chat ended & wiped from memory!');
-  // Screen-er sob message clear korar code ekhane thakbe
 }
 
-// Browser tab close korleo auto-disconnect hobe
 window.addEventListener('beforeunload', () => {
   leaveAndWipeChat();
 });
