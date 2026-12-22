@@ -6,7 +6,7 @@
 const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
 const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
-const supabaseClient = supabase.createClient(sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp, sb_secret_bYZ8_H0z5Zr3QPqL6BMLIA_5o8yQd1k
+const supabaseClient = supabase.createClient('sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp', 'sb_secret_bYZ8_H0z5Zr3QPqL6BMLIA_5o8yQd1k'
 );
 
 // 2. Guest-er jonno temporary random ID toiri
