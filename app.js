@@ -27,6 +27,9 @@ function renderOnlineCount(channel) {
   console.log('Total Online:', onlineCount);
   const el = document.getElementById('onlineCount');
   if (el) el.textContent = `${onlineCount} online`;
+  window.dispatchEvent(
+    new CustomEvent('pulseroom:presence', { detail: { count: onlineCount } })
+  );
 }
 
 // Global Presence — strictly single-bind per page lifecycle
