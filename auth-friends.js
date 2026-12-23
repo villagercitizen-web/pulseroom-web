@@ -37,7 +37,10 @@ async function signUpUser(email, password, username) {
 
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
-    password
+    password,
+    options: {
+      data: { username: cleanUsername }
+    }
   });
 
   if (error) {
@@ -46,8 +49,7 @@ async function signUpUser(email, password, username) {
     return null;
   }
 
-  if (data.user) {
-    // Session thakle profile row upsert kora jabe; email confirmation pending thakle RLS block korte pare
+  if (data.user && data.session) {
     const { error: profileErr } = await supabase
       .from('profiles')
       .upsert(
@@ -230,3 +232,18 @@ async function sendFriendDM(receiverId, content, mediaUrl = null) {
   emitAuthEvent('dm_sent', { receiverId, isLink });
   return true;
 }
+// Reload / Email Confirmation-er por Auth state sync
+(() => {
+  try {
+    const supabase = getSupabase();
+    supabase.auth.onAuthStateChange((event, session) => {
+      emitAuthEvent('state_change', {
+        event,
+        session,
+        user: session?.user || null
+      });
+    });
+  } catch (err) {
+    console.warn('Auth listener skipped:', err.message);
+  }
+})();
