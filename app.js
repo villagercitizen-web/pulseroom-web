@@ -1,5 +1,5 @@
 // ==========================================
-// PulseRoom - Step 3: 1-on-1 Random Matchmaking (Fixed)
+// PulseRoom - Step 3: 1-on-1 Random Matchmaking (Lobby Handshake)
 // ==========================================
 
 const SUPABASE_URL = 'https://ofdrxnqjstkswbtulkbl.supabase.co';
@@ -24,6 +24,8 @@ let partnerId = null;
 let isSearching = false;
 let matchRetryTimer = null;
 let globalSubscribed = false;
+let lobbyChannel = null;
+let lobbyReady = false;
 
 function renderOnlineCount(channel) {
   if (!channel) return;
@@ -71,38 +73,110 @@ function getPairRoomId(idA, idB) {
   return 'pair_' + [idA, idB].sort().join('__');
 }
 
-function findAvailablePartner() {
-  const ch = window.__pulseroomGlobalChannel;
-  if (!ch) return null;
-  const state = ch.presenceState();
-  const candidates = [];
-
-  for (const [key, metas] of Object.entries(state)) {
-    if (key === myGuestId) continue;
-    const latest = metas[metas.length - 1];
-    if (latest?.looking && !latest?.partner_id) {
-      candidates.push(key);
-    }
-  }
-
-  if (candidates.length === 0) return null;
-  return candidates[Math.floor(Math.random() * candidates.length)];
-}
-
 function subscribeChannelAsync(channel) {
   return new Promise((resolve) => {
     if (!channel) return resolve(false);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(false);
+      }
+    }, 6000);
+
     channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') resolve(true);
-      if (
-        status === 'CHANNEL_ERROR' ||
-        status === 'TIMED_OUT' ||
-        status === 'CLOSED'
+      if (status === 'SUBSCRIBED' && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(true);
+      } else if (
+        (status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED') &&
+        !settled
       ) {
+        settled = true;
+        clearTimeout(timer);
         resolve(false);
       }
     });
   });
+}
+
+async function ensureLobbyChannel() {
+  if (lobbyChannel && lobbyReady) return lobbyChannel;
+
+  if (lobbyChannel) {
+    try {
+      await supabaseClient.removeChannel(lobbyChannel);
+    } catch (_) {}
+    lobbyChannel = null;
+    lobbyReady = false;
+  }
+
+  const ch = supabaseClient.channel('match-lobby', {
+    config: { broadcast: { self: false } }
+  });
+
+  ch.on('broadcast', { event: 'looking' }, async ({ payload }) => {
+    if (!isSearching || partnerId) return;
+    if (!payload?.from || payload.from === myGuestId) return;
+
+    const pairRoom = getPairRoomId(myGuestId, payload.from);
+    partnerId = payload.from;
+    isSearching = false;
+    await syncPresenceState();
+
+    const ok = await joinRandomChat(pairRoom);
+    if (!ok) {
+      partnerId = null;
+      isSearching = true;
+      await syncPresenceState();
+      return;
+    }
+
+    await ch.send({
+      type: 'broadcast',
+      event: 'pair-accept',
+      payload: { from: myGuestId, to: payload.from, roomId: pairRoom }
+    });
+
+    window.dispatchEvent(
+      new CustomEvent('pulseroom:matched', {
+        detail: { partnerId: payload.from, roomId: pairRoom }
+      })
+    );
+  }).on('broadcast', { event: 'pair-accept' }, async ({ payload }) => {
+    if (!isSearching || partnerId) return;
+    if (!payload || payload.to !== myGuestId || !payload.from) return;
+
+    if (matchRetryTimer) {
+      clearTimeout(matchRetryTimer);
+      matchRetryTimer = null;
+    }
+
+    partnerId = payload.from;
+    isSearching = false;
+    await syncPresenceState();
+
+    const ok = await joinRandomChat(payload.roomId);
+    if (!ok) {
+      partnerId = null;
+      isSearching = true;
+      await syncPresenceState();
+      return;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('pulseroom:matched', {
+        detail: { partnerId: payload.from, roomId: payload.roomId }
+      })
+    );
+  });
+
+  lobbyChannel = ch;
+  lobbyReady = await subscribeChannelAsync(ch);
+  return lobbyReady ? lobbyChannel : null;
 }
 
 async function startRandomMatch() {
@@ -119,56 +193,35 @@ async function startRandomMatch() {
   partnerId = null;
   await syncPresenceState();
 
-  const tryMatch = async () => {
-    if (!isSearching || partnerId) return;
-    const picked = findAvailablePartner();
-
-    if (!picked) {
-      window.dispatchEvent(
-        new CustomEvent('pulseroom:matching', { detail: { status: 'searching' } })
-      );
-      matchRetryTimer = setTimeout(tryMatch, 1200);
-      return;
-    }
-
-    if (myGuestId > picked) {
-      matchRetryTimer = setTimeout(tryMatch, 600);
-      return;
-    }
-
-    const pairRoom = getPairRoomId(myGuestId, picked);
-    partnerId = picked;
-    isSearching = false;
-    await syncPresenceState();
-
-    const ok = await joinRandomChat(pairRoom);
-    if (!ok || !roomChannel) {
-      partnerId = null;
-      isSearching = true;
-      await syncPresenceState();
-      matchRetryTimer = setTimeout(tryMatch, 1000);
-      return;
-    }
-
-    await roomChannel.send({
-      type: 'broadcast',
-      event: 'pair-invite',
-      payload: { from: myGuestId, to: picked, roomId: pairRoom }
-    });
-
+  const ch = await ensureLobbyChannel();
+  if (!ch) {
     window.dispatchEvent(
-      new CustomEvent('pulseroom:matched', {
-        detail: { partnerId: picked, roomId: pairRoom }
-      })
+      new CustomEvent('pulseroom:matching', { detail: { status: 'error' } })
     );
+    return;
+  }
+
+  const announce = async () => {
+    if (!isSearching || partnerId || !lobbyChannel || !lobbyReady) return;
+    window.dispatchEvent(
+      new CustomEvent('pulseroom:matching', { detail: { status: 'searching' } })
+    );
+    await lobbyChannel.send({
+      type: 'broadcast',
+      event: 'looking',
+      payload: { from: myGuestId, time: Date.now() }
+    });
+    matchRetryTimer = setTimeout(announce, 1500);
   };
 
-  await tryMatch();
+  await announce();
 }
 
 async function joinRandomChat(roomId) {
   if (roomChannel) {
-    await supabaseClient.removeChannel(roomChannel);
+    try {
+      await supabaseClient.removeChannel(roomChannel);
+    } catch (_) {}
     roomChannel = null;
   }
 
@@ -176,45 +229,21 @@ async function joinRandomChat(roomId) {
   currentRoomId = roomId;
 
   const ch = supabaseClient.channel(`room_${roomId}`, {
-    config: { broadcast: { self: false, ack: true } }
+    config: { broadcast: { self: false } }
   });
 
-  ch.on('broadcast', { event: 'pair-invite' }, async ({ payload }) => {
-    if (payload?.to !== myGuestId) return;
-    if (partnerId && partnerId !== payload.from) return;
-
-    if (matchRetryTimer) {
-      clearTimeout(matchRetryTimer);
-      matchRetryTimer = null;
+  ch.on('broadcast', { event: 'partner-left' }, async ({ payload }) => {
+    if (payload?.from === partnerId) {
+      await leaveAndWipeChat({ keepSearching: false });
+      window.dispatchEvent(new CustomEvent('pulseroom:partner_left'));
     }
-
-    partnerId = payload.from;
-    isSearching = false;
-    await syncPresenceState();
-
-    if (currentRoomId !== payload.roomId) {
-      await joinRandomChat(payload.roomId);
-    }
-
+  }).on('broadcast', { event: 'chat-message' }, ({ payload }) => {
+    if (!payload || payload.sender === myGuestId) return;
+    if (partnerId && payload.sender !== partnerId) return;
     window.dispatchEvent(
-      new CustomEvent('pulseroom:matched', {
-        detail: { partnerId, roomId: payload.roomId }
-      })
+      new CustomEvent('pulseroom:message', { detail: payload })
     );
-  })
-    .on('broadcast', { event: 'partner-left' }, async ({ payload }) => {
-      if (payload?.from === partnerId) {
-        await leaveAndWipeChat({ keepSearching: false });
-        window.dispatchEvent(new CustomEvent('pulseroom:partner_left'));
-      }
-    })
-    .on('broadcast', { event: 'chat-message' }, ({ payload }) => {
-      if (!payload || payload.sender === myGuestId) return;
-      if (partnerId && payload.sender !== partnerId) return;
-      window.dispatchEvent(
-        new CustomEvent('pulseroom:message', { detail: payload })
-      );
-    });
+  });
 
   roomChannel = ch;
   const subscribed = await subscribeChannelAsync(ch);
@@ -234,7 +263,7 @@ async function sendMessage(text) {
       time: new Date().toISOString()
     }
   });
-  return res === 'ok';
+  return res === 'ok' || res === undefined;
 }
 
 async function leaveAndWipeChat({ keepSearching = false } = {}) {
@@ -254,7 +283,9 @@ async function leaveAndWipeChat({ keepSearching = false } = {}) {
   }
 
   if (roomChannel) {
-    await supabaseClient.removeChannel(roomChannel);
+    try {
+      await supabaseClient.removeChannel(roomChannel);
+    } catch (_) {}
     roomChannel = null;
   }
 
