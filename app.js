@@ -243,6 +243,11 @@ async function joinRandomChat(roomId) {
     window.dispatchEvent(
       new CustomEvent('pulseroom:message', { detail: payload })
     );
+    }).on('broadcast', { event: 'friend-invite' }, ({ payload }) => {
+    if (!payload || payload.fromGuestId === myGuestId) return;
+    window.dispatchEvent(
+      new CustomEvent('pulseroom:friend_invite', { detail: payload })
+    );
   });
 
   roomChannel = ch;
@@ -302,3 +307,17 @@ window.addEventListener('beforeunload', () => {
     roomChannel = null;
   }
 });
+async function sendFriendInvite(userId, username = '') {
+  if (!roomChannel || !roomReady || !partnerId || !userId) return false;
+  const res = await roomChannel.send({
+    type: 'broadcast',
+    event: 'friend-invite',
+    payload: {
+      fromGuestId: myGuestId,
+      toGuestId: partnerId,
+      userId,
+      username
+    }
+  });
+  return res === 'ok' || res === undefined;
+}
