@@ -19,9 +19,8 @@ const myGuestId =
 
 let currentRoomId = null;
 let roomChannel = null;
-let globalChannel = null;
 
-function updateOnlineCount(channel) {
+function renderOnlineCount(channel) {
   if (!channel) return;
   const state = channel.presenceState();
   const onlineCount = Object.keys(state).length;
@@ -30,35 +29,25 @@ function updateOnlineCount(channel) {
   if (el) el.textContent = `${onlineCount} online`;
 }
 
-async function initGlobalPresence() {
-  if (window.__pulseroomPresenceInit) return;
-  window.__pulseroomPresenceInit = true;
-
-  if (window.__pulseroomGlobalChannel) {
-    try {
-      await supabaseClient.removeChannel(window.__pulseroomGlobalChannel);
-    } catch (_) {}
-    window.__pulseroomGlobalChannel = null;
-  }
-
+// Global Presence — strictly single-bind per page lifecycle
+if (!window.__pulseroomGlobalChannel) {
   const ch = supabaseClient.channel('global-presence', {
     config: { presence: { key: myGuestId } }
   });
 
   window.__pulseroomGlobalChannel = ch;
-  globalChannel = ch;
 
-  ch.on('presence', { event: 'sync' }, () => updateOnlineCount(ch));
+  ch.on('presence', { event: 'sync' }, () => renderOnlineCount(ch));
 
   ch.subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
       await ch.track({ user_id: myGuestId, role: 'guest' });
-      updateOnlineCount(ch);
+      renderOnlineCount(ch);
     }
   });
 }
 
-initGlobalPresence();
+const globalChannel = window.__pulseroomGlobalChannel;
 
 // Random Room-e Join kora (Text-Only Broadcast)
 async function joinRandomChat(roomId) {
