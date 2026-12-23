@@ -138,16 +138,14 @@ async function sendFriendRequest(receiverId) {
   const user = await getCurrentUser();
   if (!user) {
     console.log('Friend request pathate login koro!');
-    return false;
+    return { ok: false, reason: 'login_required' };
   }
 
   if (!receiverId || receiverId === user.id) {
-    console.error('Request error: invalid receiverId.');
-    return false;
+    return { ok: false, reason: 'invalid_target' };
   }
 
-  // Check if either direction already exists
-  const { data: existing } = await supabase
+  const { data: existing, error: checkErr } = await supabase
     .from('friend_requests')
     .select('id, status, sender_id, receiver_id')
     .or(
@@ -155,20 +153,11 @@ async function sendFriendRequest(receiverId) {
     )
     .limit(1);
 
-  if (existing && existing.length > 0) {
+  if (!checkErr && existing && existing.length > 0) {
     const row = existing[0];
-    if (row.receiver_id === user.id && row.status === 'pending') {
-      const { error: accErr } = await supabase
-        .from('friend_requests')
-        .update({ status: 'accepted' })
-        .eq('id', row.id)
-        .eq('receiver_id', user.id);
-      if (!accErr) {
-        emitAuthEvent('friend_request_updated', { requestId: row.id, action: 'accepted' });
-        return true;
-      }
-    }
-    return false;
+    if (row.status === 'accepted') return { ok: false, reason: 'already_friends' };
+    if (row.sender_id === user.id) return { ok: false, reason: 'already_sent' };
+    return { ok: false, reason: 'incoming_pending' };
   }
 
   const { error } = await supabase.from('friend_requests').insert({
@@ -179,12 +168,12 @@ async function sendFriendRequest(receiverId) {
 
   if (error) {
     console.error('Request error:', error.message);
-    return false;
+    return { ok: false, reason: error.code === '23505' ? 'already_sent' : 'db_error' };
   }
 
   console.log('Friend request sent!');
   emitAuthEvent('friend_request_sent', { receiverId });
-  return true;
+  return { ok: true, reason: 'sent' };
 }
 
 async function respondFriendRequest(requestId, action) {
