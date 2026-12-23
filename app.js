@@ -27,6 +27,10 @@ let globalSubscribed = false;
 let lobbyChannel = null;
 let lobbyReady = false;
 
+function createMsgId() {
+  return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
 function renderOnlineCount(channel) {
   if (!channel) return;
   const state = channel.presenceState();
@@ -243,10 +247,18 @@ async function joinRandomChat(roomId) {
         new CustomEvent('pulseroom:message', { detail: payload })
       );
     })
-    .on('broadcast', { event: 'friend-invite' }, ({ payload }) => {
-      if (!payload || payload.fromGuestId === myGuestId) return;
+    .on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if (!payload || payload.sender === myGuestId) return;
+      if (partnerId && payload.sender !== partnerId) return;
       window.dispatchEvent(
-        new CustomEvent('pulseroom:friend_invite', { detail: payload })
+        new CustomEvent('pulseroom:typing', { detail: payload })
+      );
+    })
+    .on('broadcast', { event: 'reaction' }, ({ payload }) => {
+      if (!payload || payload.sender === myGuestId) return;
+      if (partnerId && payload.sender !== partnerId) return;
+      window.dispatchEvent(
+        new CustomEvent('pulseroom:reaction', { detail: payload })
       );
     });
 
@@ -257,30 +269,47 @@ async function joinRandomChat(roomId) {
 }
 
 async function sendMessage(text) {
-  if (!roomChannel || !roomReady || !partnerId || !text.trim()) return false;
+  if (!roomChannel || !roomReady || !partnerId || !text.trim()) return null;
+  const payload = {
+    msgId: createMsgId(),
+    sender: myGuestId,
+    to: partnerId,
+    text: text.trim(),
+    time: new Date().toISOString()
+  };
   const res = await roomChannel.send({
     type: 'broadcast',
     event: 'chat-message',
+    payload
+  });
+  const ok = res === 'ok' || res === undefined;
+  return ok ? payload : null;
+}
+
+async function sendTypingState(isTyping) {
+  if (!roomChannel || !roomReady || !partnerId) return false;
+  const res = await roomChannel.send({
+    type: 'broadcast',
+    event: 'typing',
     payload: {
       sender: myGuestId,
       to: partnerId,
-      text: text.trim(),
-      time: new Date().toISOString()
+      isTyping: Boolean(isTyping)
     }
   });
   return res === 'ok' || res === undefined;
 }
 
-async function sendFriendInvite(userId, username = '') {
-  if (!roomChannel || !roomReady || !partnerId || !userId) return false;
+async function sendMessageReaction(msgId, emoji) {
+  if (!roomChannel || !roomReady || !partnerId || !msgId || !emoji) return false;
   const res = await roomChannel.send({
     type: 'broadcast',
-    event: 'friend-invite',
+    event: 'reaction',
     payload: {
-      fromGuestId: myGuestId,
-      toGuestId: partnerId,
-      userId,
-      username
+      sender: myGuestId,
+      to: partnerId,
+      msgId,
+      emoji
     }
   });
   return res === 'ok' || res === undefined;
@@ -294,6 +323,7 @@ async function leaveAndWipeChat({ keepSearching = false } = {}) {
 
   if (roomChannel && partnerId && roomReady) {
     try {
+      await sendTypingState(false);
       await roomChannel.send({
         type: 'broadcast',
         event: 'partner-left',
