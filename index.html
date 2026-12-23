@@ -54,6 +54,7 @@
     .msg { padding: 10px 14px; border-radius: 12px; max-width: 75%; font-size: 14px; line-height: 1.4; }
     .msg.me { align-self: flex-end; background: var(--accent); color: #fff; }
     .msg.them { align-self: flex-start; background: #101c36; border: 1px solid var(--border); }
+    .msg.sys { align-self: center; background: rgba(56, 189, 248, 0.08); border: 1px solid var(--border); color: var(--muted); font-size: 12px; }
     .controls { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
     input {
       flex: 1; min-width: 200px; padding: 12px 14px; border-radius: 10px;
@@ -68,6 +69,19 @@
     button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #FCA5A5; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .muted { color: var(--muted); font-size: 13px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 15, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .modal-tabs { display: flex; gap: 8px; }
+    .modal-tabs button { flex: 1; padding: 9px; font-size: 13px; }
+    .modal-tabs button.active { background: var(--accent); border-color: var(--glow); }
+    .modal-status { font-size: 12px; color: var(--glow); min-height: 18px; }
   </style>
 </head>
 <body>
@@ -83,7 +97,7 @@
     <div class="card row">
       <div>
         <strong>Guest Random Chat</strong>
-        <div class="muted" id="roomStatus">Auto-delete on exit • Text-only for guests</div>
+        <div class="muted" id="roomStatus">Auto-delete on exit • 1-on-1 random matching</div>
       </div>
       <div class="row">
         <button class="primary" id="matchBtn" type="button">Start Random</button>
@@ -100,6 +114,27 @@
     </div>
   </main>
 
+  <div class="modal-backdrop" id="authModal" aria-hidden="true">
+    <div class="modal">
+      <div class="row">
+        <strong>PulseRoom Account</strong>
+        <button type="button" id="closeModalBtn">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" id="tabLogin" class="active">Login</button>
+        <button type="button" id="tabSignup">Sign Up</button>
+      </div>
+      <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
+        <input id="authUsername" type="text" placeholder="Username (for sign up)" style="display:none;" />
+        <input id="authEmail" type="email" placeholder="Email" required />
+        <input id="authPassword" type="password" placeholder="Password" required />
+        <button class="primary" type="submit" id="authSubmitBtn">Login</button>
+      </form>
+      <button type="button" id="logoutBtn" class="danger" style="display:none;">Logout</button>
+      <div class="modal-status" id="authStatus"></div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
   <script src="auth-friends.js"></script>
@@ -114,13 +149,38 @@
       const authBtn = document.getElementById('authBtn');
       const msgInput = document.getElementById('msgInput');
 
-      function appendMsg(text, mine = false) {
+      const authModal = document.getElementById('authModal');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const tabLogin = document.getElementById('tabLogin');
+      const tabSignup = document.getElementById('tabSignup');
+      const authForm = document.getElementById('authForm');
+      const authUsername = document.getElementById('authUsername');
+      const authEmail = document.getElementById('authEmail');
+      const authPassword = document.getElementById('authPassword');
+      const authSubmitBtn = document.getElementById('authSubmitBtn');
+      const logoutBtn = document.getElementById('logoutBtn');
+      const authStatus = document.getElementById('authStatus');
+
+      let authMode = 'login';
+      let isConnectedToPartner = false;
+
+      function appendMsg(text, type = 'them') {
         if (!chatBox) return;
         const div = document.createElement('div');
-        div.className = 'msg ' + (mine ? 'me' : 'them');
+        div.className = 'msg ' + type;
         div.textContent = text;
         chatBox.appendChild(div);
         chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function setAuthMode(mode) {
+        authMode = mode;
+        const isSignup = mode === 'signup';
+        tabLogin?.classList.toggle('active', !isSignup);
+        tabSignup?.classList.toggle('active', isSignup);
+        if (authUsername) authUsername.style.display = isSignup ? 'block' : 'none';
+        if (authSubmitBtn) authSubmitBtn.textContent = isSignup ? 'Create Account' : 'Login';
+        if (authStatus) authStatus.textContent = '';
       }
 
       window.addEventListener('pulseroom:presence', (e) => {
@@ -129,28 +189,46 @@
         onlineEl.textContent = `${count} online`;
       });
 
+      window.addEventListener('pulseroom:matching', () => {
+        isConnectedToPartner = false;
+        if (roomStatus) roomStatus.textContent = 'Searching for a random partner...';
+      });
+
+      window.addEventListener('pulseroom:matched', (e) => {
+        isConnectedToPartner = true;
+        if (chatBox) chatBox.innerHTML = '';
+        if (roomStatus) roomStatus.textContent = 'Connected to a random stranger (auto-delete on exit)';
+        appendMsg('Matched with a random user. Messages are private & not saved.', 'sys');
+      });
+
+      window.addEventListener('pulseroom:partner_left', () => {
+        isConnectedToPartner = false;
+        if (roomStatus) roomStatus.textContent = 'Stranger disconnected. Click Start Random for next.';
+        appendMsg('Stranger left the chat.', 'sys');
+      });
+
       window.addEventListener('pulseroom:message', (e) => {
         const detail = e.detail;
         if (!detail) return;
         if (detail.sender !== window.__pulseroomGuestId) {
-          appendMsg(detail.text, false);
+          appendMsg(detail.text, 'them');
         }
       });
 
       matchBtn?.addEventListener('click', async () => {
-        const demoRoom = 'public-lobby';
-        if (typeof joinRandomChat === 'function') {
-          await joinRandomChat(demoRoom);
+        isConnectedToPartner = false;
+        if (chatBox) chatBox.innerHTML = '';
+        if (roomStatus) roomStatus.textContent = 'Searching for a random partner...';
+        appendMsg('Looking for an available stranger...', 'sys');
+        if (typeof startRandomMatch === 'function') {
+          await startRandomMatch();
         }
-        if (roomStatus) {
-          roomStatus.textContent = `Connected to ${demoRoom} (auto-delete on exit)`;
-        }
-        appendMsg('Joined random room. Messages are not saved.', false);
       });
 
       leaveBtn?.addEventListener('click', async () => {
+        isConnectedToPartner = false;
         if (typeof leaveAndWipeChat === 'function') {
-          await leaveAndWipeChat();
+          await leaveAndWipeChat({ keepSearching: false });
         }
         if (chatBox) chatBox.innerHTML = '';
         if (roomStatus) roomStatus.textContent = 'Chat wiped & disconnected';
@@ -160,15 +238,68 @@
         e.preventDefault();
         const text = (msgInput?.value || '').trim();
         if (!text) return;
-        if (typeof sendMessage === 'function') {
-          await sendMessage(text);
+
+        if (!isConnectedToPartner) {
+          appendMsg('Age Start Random diye ekjon partner-er sathe connect hoye nao.', 'sys');
+          return;
         }
-        appendMsg(text, true);
+
+        const sent = typeof sendMessage === 'function' ? await sendMessage(text) : false;
+        if (!sent) {
+          appendMsg('Message pathano jayni; abar Start Random try koro.', 'sys');
+          return;
+        }
+
+        appendMsg(text, 'me');
         if (msgInput) msgInput.value = '';
       });
 
-      authBtn?.addEventListener('click', () => {
-        alert('Auth modal next step-e jorbo; console-e signUpUser / loginUser test korte parbe.');
+      authBtn?.addEventListener('click', async () => {
+        authModal?.classList.add('open');
+        authModal?.setAttribute('aria-hidden', 'false');
+        if (typeof getCurrentUser === 'function') {
+          const user = await getCurrentUser();
+          if (logoutBtn) logoutBtn.style.display = user ? 'block' : 'none';
+          if (authStatus && user) authStatus.textContent = `Logged in: ${user.email}`;
+        }
+      });
+
+      closeModalBtn?.addEventListener('click', () => {
+        authModal?.classList.remove('open');
+        authModal?.setAttribute('aria-hidden', 'true');
+      });
+
+      tabLogin?.addEventListener('click', () => setAuthMode('login'));
+      tabSignup?.addEventListener('click', () => setAuthMode('signup'));
+
+      authForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = authEmail?.value.trim() || '';
+        const password = authPassword?.value || '';
+        const username = authUsername?.value.trim() || '';
+
+        if (authMode === 'signup') {
+          const user = typeof signUpUser === 'function' ? await signUpUser(email, password, username) : null;
+          if (authStatus) authStatus.textContent = user ? 'Sign up done! Email check koro (if required).' : 'Sign up failed.';
+        } else {
+          const user = typeof loginUser === 'function' ? await loginUser(email, password) : null;
+          if (user) {
+            if (authStatus) authStatus.textContent = `Logged in as ${user.email}`;
+            if (authBtn) authBtn.textContent = user.email.split('@')[0];
+            if (logoutBtn) logoutBtn.style.display = 'block';
+          } else if (authStatus) {
+            authStatus.textContent = 'Login failed.';
+          }
+        }
+      });
+
+      logoutBtn?.addEventListener('click', async () => {
+        if (typeof logoutUser === 'function') {
+          await logoutUser();
+        }
+        if (authBtn) authBtn.textContent = 'Account / Login';
+        if (logoutBtn) logoutBtn.style.display = 'none';
+        if (authStatus) authStatus.textContent = 'Logged out.';
       });
     });
   </script>
