@@ -89,6 +89,9 @@
     <div class="brand">PulseRoom</div>
     <div class="row">
       <div class="status-pill"><span class="dot"></span><span id="onlineCount">Connecting...</span></div>
+       <button type="button" id="notifBtn" style="position:relative;">
+        🔔 <span id="notifBadge" style="display:none;margin-left:4px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:12px;">0</span>
+       </button>
       <button id="authBtn" type="button">Account / Login</button>
     </div>
   </header>
@@ -221,6 +224,11 @@
         isConnectedToPartner = false;
         if (roomStatus) roomStatus.textContent = 'Searching for a random partner...';
       });
+      
+      <div id="addFriendBanner" style="display:none;padding:10px 14px;margin-bottom:12px;border-radius:12px;background:#10223b;border:1px solid #3b82f6;align-items:center;justify-content:space-between;gap:10px;">
+        <span id="addFriendText">Stranger-er sathe friend hote chao?</span>
+        <button class="primary" type="button" id="popupAddFriendBtn">Add Friend</button>
+      </div>
 
       window.addEventListener('pulseroom:matched', (e) => {
         isConnectedToPartner = true;
@@ -461,5 +469,12 @@
       });
     });
   </script>
+  <div id="notifPopover" style="display:none;position:fixed;top:64px;right:20px;width:320px;max-width:92vw;z-index:999;background:#0d1628;border:1px solid var(--border);border-radius:14px;padding:14px;">
+  <div class="row" style="margin-bottom:8px;">
+    <strong>Friend Requests</strong>
+    <button type="button" id="closeNotifBtn">✕</button>
+  </div>
+  <div id="notifList" class="muted">No new requests.</div>
+</div>
 </body>
 </html>
