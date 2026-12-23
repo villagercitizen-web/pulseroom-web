@@ -112,6 +112,34 @@
         <button class="primary" type="submit">Send</button>
       </form>
     </div>
+    <div class="card" id="friendsCard" style="display:none;">
+      <div class="row" style="margin-bottom:12px;">
+        <strong>Friends &amp; Private DMs</strong>
+        <div class="row" style="gap:8px;">
+          <label class="muted" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="publicToggle" checked style="min-width:auto;" />
+            Public Profile
+          </label>
+          <button type="button" id="refreshFriendsBtn">Refresh</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-bottom:12px;">
+        <input id="friendUserInput" type="text" placeholder="Friend-er UUID (receiver_id) paste koro..." />
+        <button class="primary" type="button" id="sendReqBtn">Send Request</button>
+      </div>
+
+      <div id="requestsList" class="muted" style="margin-bottom:12px;">No pending requests.</div>
+
+      <div class="row">
+        <select id="friendSelect" style="flex:1;min-width:180px;padding:10px;border-radius:10px;background:#060a14;border:1px solid var(--border);color:var(--text);">
+          <option value="">Select accepted friend...</option>
+        </select>
+        <input id="dmInput" type="text" placeholder="Private DM text or link..." />
+        <button class="primary" type="button" id="sendDmBtn">Send DM</button>
+      </div>
+      <div id="dmStatus" class="muted" style="margin-top:8px;"></div>
+    </div>
   </main>
 
   <div class="modal-backdrop" id="authModal" aria-hidden="true">
@@ -300,6 +328,130 @@
         if (authBtn) authBtn.textContent = 'Account / Login';
         if (logoutBtn) logoutBtn.style.display = 'none';
         if (authStatus) authStatus.textContent = 'Logged out.';
+      });
+      // Line 331-er pore (Line 332 '});'-er age) paste koro:
+      const friendsCard = document.getElementById('friendsCard');
+      const publicToggle = document.getElementById('publicToggle');
+      const refreshFriendsBtn = document.getElementById('refreshFriendsBtn');
+      const friendUserInput = document.getElementById('friendUserInput');
+      const sendReqBtn = document.getElementById('sendReqBtn');
+      const requestsList = document.getElementById('requestsList');
+      const friendSelect = document.getElementById('friendSelect');
+      const dmInput = document.getElementById('dmInput');
+      const sendDmBtn = document.getElementById('sendDmBtn');
+      const dmStatus = document.getElementById('dmStatus');
+
+      async function syncAuthUI(user) {
+        if (user) {
+          if (authBtn) authBtn.textContent = user.email.split('@')[0];
+          if (logoutBtn) logoutBtn.style.display = 'block';
+          if (friendsCard) friendsCard.style.display = 'block';
+          await loadFriendsAndRequests(user.id);
+        } else {
+          if (authBtn) authBtn.textContent = 'Account / Login';
+          if (logoutBtn) logoutBtn.style.display = 'none';
+          if (friendsCard) friendsCard.style.display = 'none';
+        }
+      }
+
+      async function loadFriendsAndRequests(myId) {
+        const sb = window.__pulseroomSupabase;
+        if (!sb || !myId) return;
+
+        const { data: rows, error } = await sb
+          .from('friend_requests')
+          .select('id, sender_id, receiver_id, status')
+          .or(`sender_id.eq.${myId},receiver_id.eq.${myId}`);
+
+        if (error) {
+          if (dmStatus) dmStatus.textContent = `Load error: ${error.message}`;
+          return;
+        }
+
+        const incomingPending = (rows || []).filter(
+          (r) => r.receiver_id === myId && r.status === 'pending'
+        );
+
+        if (requestsList) {
+          if (!incomingPending.length) {
+            requestsList.textContent = 'No pending incoming requests.';
+          } else {
+            requestsList.innerHTML = incomingPending
+              .map(
+                (r) => `
+                <div class="row" style="margin-top:6px;">
+                  <span>From: <code>${r.sender_id.slice(0, 8)}...</code></span>
+                  <div class="row" style="gap:6px;">
+                    <button type="button" data-req="${r.id}" data-act="accepted">Accept</button>
+                    <button type="button" class="danger" data-req="${r.id}" data-act="declined">Decline</button>
+                  </div>
+                </div>`
+              )
+              .join('');
+          }
+        }
+
+        const friendIds = (rows || [])
+          .filter((r) => r.status === 'accepted')
+          .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id));
+
+        if (friendSelect) {
+          friendSelect.innerHTML =
+            '<option value="">Select accepted friend...</option>' +
+            [...new Set(friendIds)]
+              .map((id) => `<option value="${id}">${id}</option>`)
+              .join('');
+        }
+      }
+
+      window.addEventListener('pulseroom:auth:state_change', async (e) => {
+        await syncAuthUI(e.detail?.user || null);
+      });
+
+      if (typeof getCurrentUser === 'function') {
+        getCurrentUser().then((currentUser) => syncAuthUI(currentUser));
+      }
+
+      publicToggle?.addEventListener('change', async () => {
+        if (typeof setProfileVisibility === 'function') {
+          await setProfileVisibility(publicToggle.checked);
+        }
+      });
+
+      refreshFriendsBtn?.addEventListener('click', async () => {
+        const u = await getCurrentUser();
+        if (u) await loadFriendsAndRequests(u.id);
+      });
+
+      sendReqBtn?.addEventListener('click', async () => {
+        const targetId = (friendUserInput?.value || '').trim();
+        if (!targetId || typeof sendFriendRequest !== 'function') return;
+        const ok = await sendFriendRequest(targetId);
+        if (dmStatus) dmStatus.textContent = ok ? 'Friend request sent!' : 'Request failed (check UUID/RLS).';
+      });
+
+      requestsList?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-req]');
+        if (!btn || typeof respondFriendRequest !== 'function') return;
+        const ok = await respondFriendRequest(btn.dataset.req, btn.dataset.act);
+        if (ok) {
+          const u = await getCurrentUser();
+          if (u) await loadFriendsAndRequests(u.id);
+        }
+      });
+
+      sendDmBtn?.addEventListener('click', async () => {
+        const receiverId = friendSelect?.value || '';
+        const text = (dmInput?.value || '').trim();
+        if (!receiverId || !text || typeof sendFriendDM !== 'function') {
+          if (dmStatus) dmStatus.textContent = 'Friend select kore text/link likho.';
+          return;
+        }
+        const ok = await sendFriendDM(receiverId, text);
+        if (dmStatus) {
+          dmStatus.textContent = ok ? 'DM sent!' : 'DM blocked (accepted friend lagbe).';
+        }
+        if (ok && dmInput) dmInput.value = '';
       });
     });
   </script>
