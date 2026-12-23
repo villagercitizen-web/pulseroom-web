@@ -357,6 +357,12 @@
       async function loadFriendsAndRequests(myId) {
         const sb = window.__pulseroomSupabase;
         if (!sb || !myId) return;
+        
+        const { data: sessData } = await sb.auth.getSession();
+        if (!sessData?.session) {
+         if (dmStatus) dmStatus.textContent = 'Login kore refresh dao.';
+         return;
+        }
 
         const { data: rows, error } = await sb
           .from('friend_requests')
