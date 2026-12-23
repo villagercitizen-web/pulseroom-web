@@ -4,182 +4,386 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PulseRoom</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
-      --bg: #05070D;
-      --surface: #0B1324;
-      --border: #172544;
-      --accent: #2563EB;
-      --glow: #38BDF8;
-      --text: #F1F5F9;
-      --muted: #94A3B8;
-      --danger: #EF4444;
+      --bg: #05070d;
+      --surface: rgba(11, 19, 36, 0.78);
+      --surface-solid: #0b1324;
+      --border: rgba(148, 163, 184, 0.16);
+      --accent: #2563eb;
+      --accent-hover: #3b82f6;
+      --glow: #38bdf8;
+      --gold: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --danger: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
     body {
-      background: radial-gradient(circle at top, #0c1933 0%, var(--bg) 60%);
+      min-height: 100dvh;
       color: var(--text);
-      min-height: 100vh;
+      background:
+        radial-gradient(900px 500px at 15% -10%, rgba(37, 99, 235, 0.22), transparent 60%),
+        radial-gradient(700px 420px at 88% 0%, rgba(56, 189, 248, 0.14), transparent 55%),
+        var(--bg);
       display: flex;
       flex-direction: column;
     }
+
     header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 16px 24px;
+      padding: 14px 24px;
+      background: rgba(5, 7, 13, 0.72);
+      backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--border);
-      background: rgba(11, 19, 36, 0.85);
-      backdrop-filter: blur(10px);
     }
-    .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; color: var(--glow); }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .brand-mark {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--glow), var(--gold));
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
     .status-pill {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 12px; border-radius: 999px;
-      background: #071022; border: 1px solid var(--border); font-size: 13px; color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+    }
+
     main {
-      flex: 1; max-width: 820px; width: 100%; margin: 28px auto; padding: 0 16px;
-      display: flex; flex-direction: column; gap: 16px;
+      flex: 1;
+      width: 100%;
+      max-width: 860px;
+      margin: 24px auto;
+      padding: 0 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 20px;
+
+    .panel {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
     }
-    .chat-box {
-      height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
-      padding: 12px; background: #060a14; border: 1px solid var(--border); border-radius: 12px;
+
+    .toolbar {
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
     }
-    .msg { padding: 10px 14px; border-radius: 12px; max-width: 75%; font-size: 14px; line-height: 1.4; }
-    .msg.me { align-self: flex-end; background: var(--accent); color: #fff; }
-    .msg.them { align-self: flex-start; background: #101c36; border: 1px solid var(--border); }
-    .msg.sys { align-self: center; background: rgba(56, 189, 248, 0.08); border: 1px solid var(--border); color: var(--muted); font-size: 12px; }
-    .controls { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-    input, select {
-      flex: 1; min-width: 180px; padding: 12px 14px; border-radius: 10px;
-      background: #060a14; border: 1px solid var(--border); color: var(--text); outline: none;
+
+    .toolbar-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
-    input:focus, select:focus { border-color: var(--glow); }
+
+    .toolbar-sub {
+      margin-top: 3px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
     button {
-      padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border);
-      background: #101e3a; color: var(--text); font-weight: 600; cursor: pointer;
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
     }
-    button.primary { background: var(--accent); border-color: var(--glow); }
-    button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #FCA5A5; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .muted { color: var(--muted); font-size: 13px; }
+
+    button:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(30, 41, 59, 0.95);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), #1d4ed8);
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.32);
+    }
+
+    button.primary:hover {
+      background: linear-gradient(135deg, var(--accent-hover), var(--accent));
+    }
+
+    button.ghost {
+      background: transparent;
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    button.danger:hover {
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    .chat-shell {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .chat-box {
+      height: 420px;
+      overflow-y: auto;
+      padding: 18px;
+      border-radius: 16px;
+      background: rgba(3, 6, 12, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chat-box::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .chat-box::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+
+    .msg {
+      max-width: 74%;
+      padding: 11px 15px;
+      border-radius: 16px;
+      font-size: 14.5px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .msg.me {
+      align-self: flex-end;
+      background: linear-gradient(135deg, var(--accent), #1d4ed8);
+      color: #fff;
+      border-bottom-right-radius: 5px;
+    }
+
+    .msg.them {
+      align-self: flex-start;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 5px;
+    }
+
+    .msg.sys {
+      align-self: center;
+      max-width: 92%;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 999px;
+    }
+
+    .composer {
+      display: flex;
+      gap: 10px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 13px 16px;
+      border-radius: 13px;
+      background: rgba(3, 6, 12, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 14.5px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    input:focus {
+      border-color: var(--glow);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+    }
+
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 15, 0.78);
-      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(2, 6, 15, 0.8);
+      backdrop-filter: blur(8px);
     }
-    .modal-backdrop.open { display: flex; }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
     .modal {
-      width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px;
+      width: 100%;
+      max-width: 400px;
+      padding: 22px;
+      border-radius: 20px;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     }
-    .modal-tabs { display: flex; gap: 8px; }
-    .modal-tabs button { flex: 1; padding: 9px; font-size: 13px; }
-    .modal-tabs button.active { background: var(--accent); border-color: var(--glow); }
-    .modal-status { font-size: 12px; color: var(--glow); min-height: 18px; }
-    #addFriendBanner {
-      display: none; padding: 12px 14px; border-radius: 12px;
-      background: #10223b; border: 1px solid #3b82f6;
-      align-items: center; justify-content: space-between; gap: 10px;
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    #notifPopover {
-      display: none; position: fixed; top: 68px; right: 20px; width: 320px; max-width: 92vw;
-      z-index: 999; background: #0d1628; border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+
+    .modal-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .modal-tabs button.active {
+      background: var(--accent);
+      border-color: rgba(56, 189, 248, 0.6);
+    }
+
+    .modal-status {
+      min-height: 18px;
+      font-size: 12.5px;
+      color: var(--glow);
+    }
+
+    @media (max-width: 600px) {
+      header {
+        padding: 12px 16px;
+      }
+      .chat-box {
+        height: 62dvh;
+      }
+      .msg {
+        max-width: 86%;
+      }
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand">PulseRoom</div>
-    <div class="row">
-      <div class="status-pill"><span class="dot"></span><span id="onlineCount">Connecting...</span></div>
-      <button type="button" id="notifBtn" style="position:relative;">
-        🔔 <span id="notifBadge" style="display:none;margin-left:4px;padding:1px 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:12px;">0</span>
-      </button>
-      <button id="authBtn" type="button">Account / Login</button>
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <span>PulseRoom</span>
+    </div>
+    <div class="header-actions">
+      <div class="status-pill">
+        <span class="dot"></span>
+        <span id="onlineCount">Connecting...</span>
+      </div>
+      <button id="authBtn" class="ghost" type="button">Account</button>
     </div>
   </header>
 
   <main>
-    <div class="card row">
+    <section class="panel toolbar">
       <div>
-        <strong>Guest Random Chat</strong>
-        <div class="muted" id="roomStatus">Auto-delete on exit • 1-on-1 random matching</div>
+        <div class="toolbar-title">1-on-1 Random Chat</div>
+        <div class="toolbar-sub" id="roomStatus">Ready to match</div>
       </div>
-      <div class="row">
+      <div class="btn-group">
         <button class="primary" id="matchBtn" type="button">Start Random</button>
         <button class="danger" id="leaveBtn" type="button">Next / Wipe</button>
       </div>
-    </div>
+    </section>
 
-    <div id="addFriendBanner">
-      <span id="addFriendText">Stranger-er sathe friend hote chao?</span>
-      <button class="primary" type="button" id="popupAddFriendBtn">Add Friend</button>
-    </div>
-
-    <div class="card">
+    <section class="panel chat-shell">
       <div class="chat-box" id="chatBox"></div>
-      <form class="controls" id="chatForm">
-        <input id="msgInput" type="text" placeholder="Type a message..." autocomplete="off" />
+      <form class="composer" id="chatForm">
+        <input id="msgInput" type="text" placeholder="Write a message..." autocomplete="off" />
         <button class="primary" type="submit">Send</button>
       </form>
-    </div>
-
-    <div class="card" id="friendsCard" style="display:none;">
-      <div class="row" style="margin-bottom:12px;">
-        <strong>Friends &amp; Private DMs</strong>
-        <div class="row" style="gap:8px;">
-          <label class="muted" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" id="publicToggle" checked style="min-width:auto;" />
-            Public Profile
-          </label>
-          <button type="button" id="refreshFriendsBtn">Refresh</button>
-        </div>
-      </div>
-
-      <div class="row" style="margin-bottom:12px;">
-        <input id="friendUserInput" type="text" placeholder="Friend-er UUID (receiver_id) paste koro..." />
-        <button class="primary" type="button" id="sendReqBtn">Send Request</button>
-      </div>
-
-      <div id="requestsList" class="muted" style="margin-bottom:12px;">No pending requests.</div>
-
-      <div class="row">
-        <select id="friendSelect">
-          <option value="">Select accepted friend...</option>
-        </select>
-        <input id="dmInput" type="text" placeholder="Private DM text or link..." />
-        <button class="primary" type="button" id="sendDmBtn">Send DM</button>
-      </div>
-      <div id="dmStatus" class="muted" style="margin-top:8px;"></div>
-    </div>
+    </section>
   </main>
-
-  <div id="notifPopover">
-    <div class="row" style="margin-bottom:8px;">
-      <strong>Friend Requests</strong>
-      <button type="button" id="closeNotifBtn">✕</button>
-    </div>
-    <div id="notifList" class="muted">No new requests.</div>
-  </div>
 
   <div class="modal-backdrop" id="authModal" aria-hidden="true">
     <div class="modal">
-      <div class="row">
+      <div class="modal-head">
         <strong>PulseRoom Account</strong>
-        <button type="button" id="closeModalBtn">✕</button>
+        <button type="button" id="closeModalBtn" class="ghost">✕</button>
       </div>
       <div class="modal-tabs">
         <button type="button" id="tabLogin" class="active">Login</button>
         <button type="button" id="tabSignup">Sign Up</button>
       </div>
       <form id="authForm" style="display:flex;flex-direction:column;gap:10px;">
-        <input id="authUsername" type="text" placeholder="Username (for sign up)" style="display:none;" />
+        <input id="authUsername" type="text" placeholder="Username" style="display:none;" />
         <input id="authEmail" type="email" placeholder="Email" required />
         <input id="authPassword" type="password" placeholder="Password" required />
         <button class="primary" type="submit" id="authSubmitBtn">Login</button>
@@ -200,8 +404,8 @@
       const matchBtn = document.getElementById('matchBtn');
       const leaveBtn = document.getElementById('leaveBtn');
       const chatForm = document.getElementById('chatForm');
-      const authBtn = document.getElementById('authBtn');
       const msgInput = document.getElementById('msgInput');
+      const authBtn = document.getElementById('authBtn');
 
       const authModal = document.getElementById('authModal');
       const closeModalBtn = document.getElementById('closeModalBtn');
@@ -215,57 +419,8 @@
       const logoutBtn = document.getElementById('logoutBtn');
       const authStatus = document.getElementById('authStatus');
 
-      const friendsCard = document.getElementById('friendsCard');
-      const publicToggle = document.getElementById('publicToggle');
-      const refreshFriendsBtn = document.getElementById('refreshFriendsBtn');
-      const friendUserInput = document.getElementById('friendUserInput');
-      const sendReqBtn = document.getElementById('sendReqBtn');
-      const requestsList = document.getElementById('requestsList');
-      const friendSelect = document.getElementById('friendSelect');
-      const dmInput = document.getElementById('dmInput');
-      const sendDmBtn = document.getElementById('sendDmBtn');
-      const dmStatus = document.getElementById('dmStatus');
-
-      const notifBtn = document.getElementById('notifBtn');
-      const notifBadge = document.getElementById('notifBadge');
-      const notifPopover = document.getElementById('notifPopover');
-      const closeNotifBtn = document.getElementById('closeNotifBtn');
-      const notifList = document.getElementById('notifList');
-      const addFriendBanner = document.getElementById('addFriendBanner');
-      const addFriendText = document.getElementById('addFriendText');
-      const popupAddFriendBtn = document.getElementById('popupAddFriendBtn');
-
       let authMode = 'login';
       let isConnectedToPartner = false;
-      let matchedPartnerAuthId = null;
-      let matchedPartnerName = 'Stranger';
-      let notifChannel = null;
-      let inviteTimer = null;
-
-      function formatFriendRequestError(res, partnerLabel = 'Partner') {
-        if (!res || typeof res !== 'object') {
-          return 'Request pathate somossa hoyeche (console check koro).';
-        }
-        if (res.ok) {
-          return `${partnerLabel}-ke friend request pathano hoyeche!`;
-        }
-        if (res.reason === 'already_friends') {
-          return `${partnerLabel} already tomar friend.`;
-        }
-        if (res.reason === 'already_sent') {
-          return 'Request agei pathano hoyeche.';
-        }
-        if (res.reason === 'incoming_pending') {
-          return `${partnerLabel}-er request 🔔 bell-e ache, okhan theke Accept koro.`;
-        }
-        if (res.reason === 'invalid_target') {
-          return 'Invalid receiver ID (nijer ID-te request jay na).';
-        }
-        if (res.reason === 'login_required') {
-          return 'Friend request pathate age Login koro.';
-        }
-        return 'Request pathate somossa hoyeche (check UUID/RLS).';
-      }
 
       function appendMsg(text, type = 'them') {
         if (!chatBox) return;
@@ -286,130 +441,13 @@
         if (authStatus) authStatus.textContent = '';
       }
 
-      function renderNotifications(incomingPending) {
-        if (notifBadge) {
-          notifBadge.textContent = String(incomingPending.length);
-          notifBadge.style.display = incomingPending.length ? 'inline-block' : 'none';
-        }
-        if (!notifList) return;
-        if (!incomingPending.length) {
-          notifList.textContent = 'No new requests.';
-          return;
-        }
-        notifList.innerHTML = incomingPending
-          .map(
-            (r) => `
-            <div class="row" style="margin-top:8px;">
-              <span>From: <code>${r.sender_id.slice(0, 8)}...</code></span>
-              <div class="row" style="gap:6px;">
-                <button type="button" data-req="${r.id}" data-act="accepted">Accept</button>
-                <button type="button" class="danger" data-req="${r.id}" data-act="declined">Decline</button>
-              </div>
-            </div>`
-          )
-          .join('');
-      }
-
-      async function loadFriendsAndRequests(myId) {
-        const sb = window.__pulseroomSupabase;
-        if (!sb || !myId) return;
-
-        const { data: sessData } = await sb.auth.getSession();
-        if (!sessData?.session) {
-          if (dmStatus) dmStatus.textContent = 'Login kore refresh dao.';
-          renderNotifications([]);
-          return;
-        }
-
-        const { data: rows, error } = await sb
-          .from('friend_requests')
-          .select('id, sender_id, receiver_id, status')
-          .or(`sender_id.eq.${myId},receiver_id.eq.${myId}`);
-
-        if (error) {
-          if (dmStatus) dmStatus.textContent = `Load error: ${error.message}`;
-          return;
-        }
-
-        const incomingPending = (rows || []).filter(
-          (r) => r.receiver_id === myId && r.status === 'pending'
-        );
-
-        if (requestsList) {
-          if (!incomingPending.length) {
-            requestsList.textContent = 'No pending incoming requests.';
-          } else {
-            requestsList.innerHTML = incomingPending
-              .map(
-                (r) => `
-                <div class="row" style="margin-top:6px;">
-                  <span>From: <code>${r.sender_id.slice(0, 8)}...</code></span>
-                  <div class="row" style="gap:6px;">
-                    <button type="button" data-req="${r.id}" data-act="accepted">Accept</button>
-                    <button type="button" class="danger" data-req="${r.id}" data-act="declined">Decline</button>
-                  </div>
-                </div>`
-              )
-              .join('');
-          }
-        }
-
-        renderNotifications(incomingPending);
-
-        const friendIds = (rows || [])
-          .filter((r) => r.status === 'accepted')
-          .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id));
-
-        if (friendSelect) {
-          friendSelect.innerHTML =
-            '<option value="">Select accepted friend...</option>' +
-            [...new Set(friendIds)]
-              .map((id) => `<option value="${id}">${id}</option>`)
-              .join('');
-        }
-      }
-
-      async function subscribeFriendNotifications(myId) {
-        const sb = window.__pulseroomSupabase;
-        if (!sb || !myId) return;
-        if (notifChannel) await sb.removeChannel(notifChannel);
-
-        notifChannel = sb
-          .channel(`friend-req-notif-${myId}`)
-          .on(
-            'postgres_changes',
-            {
-              event: '*',
-              schema: 'public',
-              table: 'friend_requests',
-              filter: `receiver_id=eq.${myId}`
-            },
-            async () => {
-              await loadFriendsAndRequests(myId);
-            }
-          )
-          .subscribe();
-      }
-
       async function syncAuthUI(user) {
         if (user) {
           if (authBtn) authBtn.textContent = user.email.split('@')[0];
           if (logoutBtn) logoutBtn.style.display = 'block';
-          if (friendsCard) friendsCard.style.display = 'block';
-          await subscribeFriendNotifications(user.id);
-          await loadFriendsAndRequests(user.id);
         } else {
-          if (authBtn) authBtn.textContent = 'Account / Login';
+          if (authBtn) authBtn.textContent = 'Account';
           if (logoutBtn) logoutBtn.style.display = 'none';
-          if (friendsCard) friendsCard.style.display = 'none';
-          if (notifBadge) notifBadge.style.display = 'none';
-        }
-      }
-
-      async function broadcastMyInviteIfLoggedIn() {
-        const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
-        if (u && typeof sendFriendInvite === 'function') {
-          await sendFriendInvite(u.id, u.email.split('@')[0]);
         }
       }
 
@@ -420,52 +458,20 @@
 
       window.addEventListener('pulseroom:matching', () => {
         isConnectedToPartner = false;
-        matchedPartnerAuthId = null;
-        if (inviteTimer) clearInterval(inviteTimer);
-        if (addFriendBanner) addFriendBanner.style.display = 'none';
-        if (roomStatus) roomStatus.textContent = 'Searching for a random partner...';
+        if (roomStatus) roomStatus.textContent = 'Searching...';
       });
 
-      window.addEventListener('pulseroom:matched', async () => {
+      window.addEventListener('pulseroom:matched', () => {
         isConnectedToPartner = true;
-        matchedPartnerAuthId = null;
-        matchedPartnerName = 'Stranger';
         if (chatBox) chatBox.innerHTML = '';
-        if (roomStatus) roomStatus.textContent = 'Connected to a random stranger (auto-delete on exit)';
-        appendMsg('Matched with a random user. Messages are private & not saved.', 'sys');
-
-        if (addFriendBanner) addFriendBanner.style.display = 'flex';
-        if (addFriendText) addFriendText.textContent = 'Ei partner-ke Add Friend korte chao?';
-
-        await broadcastMyInviteIfLoggedIn();
-        if (inviteTimer) clearInterval(inviteTimer);
-        let tries = 0;
-        inviteTimer = setInterval(async () => {
-          tries += 1;
-          if (!isConnectedToPartner || matchedPartnerAuthId || tries > 5) {
-            clearInterval(inviteTimer);
-            return;
-          }
-          await broadcastMyInviteIfLoggedIn();
-        }, 1200);
-      });
-
-      window.addEventListener('pulseroom:friend_invite', (e) => {
-        matchedPartnerAuthId = e.detail?.userId || null;
-        matchedPartnerName = e.detail?.username || 'Stranger';
-        if (addFriendBanner) addFriendBanner.style.display = 'flex';
-        if (addFriendText) {
-          addFriendText.textContent = `${matchedPartnerName}-ke friend request pathabe?`;
-        }
+        if (roomStatus) roomStatus.textContent = 'Connected';
+        appendMsg('Matched.', 'sys');
       });
 
       window.addEventListener('pulseroom:partner_left', () => {
         isConnectedToPartner = false;
-        matchedPartnerAuthId = null;
-        if (inviteTimer) clearInterval(inviteTimer);
-        if (addFriendBanner) addFriendBanner.style.display = 'none';
-        if (roomStatus) roomStatus.textContent = 'Stranger disconnected. Click Start Random for next.';
-        appendMsg('Stranger left the chat.', 'sys');
+        if (roomStatus) roomStatus.textContent = 'Partner disconnected';
+        appendMsg('Partner left.', 'sys');
       });
 
       window.addEventListener('pulseroom:message', (e) => {
@@ -479,8 +485,8 @@
       matchBtn?.addEventListener('click', async () => {
         isConnectedToPartner = false;
         if (chatBox) chatBox.innerHTML = '';
-        if (roomStatus) roomStatus.textContent = 'Searching for a random partner...';
-        appendMsg('Looking for an available stranger...', 'sys');
+        if (roomStatus) roomStatus.textContent = 'Searching...';
+        appendMsg('Finding partner...', 'sys');
         if (typeof startRandomMatch === 'function') {
           await startRandomMatch();
         }
@@ -488,14 +494,11 @@
 
       leaveBtn?.addEventListener('click', async () => {
         isConnectedToPartner = false;
-        matchedPartnerAuthId = null;
-        if (inviteTimer) clearInterval(inviteTimer);
-        if (addFriendBanner) addFriendBanner.style.display = 'none';
         if (typeof leaveAndWipeChat === 'function') {
           await leaveAndWipeChat({ keepSearching: false });
         }
         if (chatBox) chatBox.innerHTML = '';
-        if (roomStatus) roomStatus.textContent = 'Chat wiped & disconnected';
+        if (roomStatus) roomStatus.textContent = 'Disconnected';
       });
 
       chatForm?.addEventListener('submit', async (e) => {
@@ -504,36 +507,18 @@
         if (!text) return;
 
         if (!isConnectedToPartner) {
-          appendMsg('Age Start Random diye ekjon partner-er sathe connect hoye nao.', 'sys');
+          appendMsg('Click Start Random first.', 'sys');
           return;
         }
 
         const sent = typeof sendMessage === 'function' ? await sendMessage(text) : false;
         if (!sent) {
-          appendMsg('Message pathano jayni; abar Start Random try koro.', 'sys');
+          appendMsg('Failed to send.', 'sys');
           return;
         }
 
         appendMsg(text, 'me');
         if (msgInput) msgInput.value = '';
-      });
-
-      popupAddFriendBtn?.addEventListener('click', async () => {
-        const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
-        if (!u) {
-          authModal?.classList.add('open');
-          authModal?.setAttribute('aria-hidden', 'false');
-          if (authStatus) authStatus.textContent = 'Friend request pathate age Login koro.';
-          return;
-        }
-        if (!matchedPartnerAuthId) {
-          if (addFriendText) addFriendText.textContent = 'Partner ekhono login koreni (ba ID share hoyni).';
-          return;
-        }
-        const res = await sendFriendRequest(matchedPartnerAuthId);
-        if (addFriendText) {
-          addFriendText.textContent = formatFriendRequestError(res, matchedPartnerName);
-        }
       });
 
       authBtn?.addEventListener('click', async () => {
@@ -542,7 +527,7 @@
         if (typeof getCurrentUser === 'function') {
           const user = await getCurrentUser();
           if (logoutBtn) logoutBtn.style.display = user ? 'block' : 'none';
-          if (authStatus && user) authStatus.textContent = `Logged in: ${user.email}`;
+          if (authStatus && user) authStatus.textContent = user.email;
         }
       });
 
@@ -562,13 +547,12 @@
 
         if (authMode === 'signup') {
           const user = typeof signUpUser === 'function' ? await signUpUser(email, password, username) : null;
-          if (authStatus) authStatus.textContent = user ? 'Sign up done! Email check koro (if required).' : 'Sign up failed.';
+          if (authStatus) authStatus.textContent = user ? 'Account created.' : 'Sign up failed.';
         } else {
           const user = typeof loginUser === 'function' ? await loginUser(email, password) : null;
           if (user) {
-            if (authStatus) authStatus.textContent = `Logged in as ${user.email}`;
+            if (authStatus) authStatus.textContent = user.email;
             await syncAuthUI(user);
-            if (isConnectedToPartner) await broadcastMyInviteIfLoggedIn();
           } else if (authStatus) {
             authStatus.textContent = 'Login failed.';
           }
@@ -581,65 +565,6 @@
         }
         if (authStatus) authStatus.textContent = 'Logged out.';
         await syncAuthUI(null);
-      });
-
-      publicToggle?.addEventListener('change', async () => {
-        if (typeof setProfileVisibility === 'function') {
-          await setProfileVisibility(publicToggle.checked);
-        }
-      });
-
-      refreshFriendsBtn?.addEventListener('click', async () => {
-        const u = await getCurrentUser();
-        if (u) await loadFriendsAndRequests(u.id);
-      });
-
-      sendReqBtn?.addEventListener('click', async () => {
-        const targetId = (friendUserInput?.value || '').trim();
-        if (!targetId || typeof sendFriendRequest !== 'function') return;
-        const res = await sendFriendRequest(targetId);
-        if (dmStatus) dmStatus.textContent = formatFriendRequestError(res, 'User');
-      });
-
-      async function handleRequestDecision(btn) {
-        if (!btn || typeof respondFriendRequest !== 'function') return;
-        const ok = await respondFriendRequest(btn.dataset.req, btn.dataset.act);
-        if (ok) {
-          const u = await getCurrentUser();
-          if (u) await loadFriendsAndRequests(u.id);
-        }
-      }
-
-      requestsList?.addEventListener('click', async (e) => {
-        await handleRequestDecision(e.target.closest('button[data-req]'));
-      });
-
-      notifList?.addEventListener('click', async (e) => {
-        await handleRequestDecision(e.target.closest('button[data-req]'));
-      });
-
-      notifBtn?.addEventListener('click', () => {
-        if (!notifPopover) return;
-        notifPopover.style.display =
-          notifPopover.style.display === 'none' ? 'block' : 'none';
-      });
-
-      closeNotifBtn?.addEventListener('click', () => {
-        if (notifPopover) notifPopover.style.display = 'none';
-      });
-
-      sendDmBtn?.addEventListener('click', async () => {
-        const receiverId = friendSelect?.value || '';
-        const text = (dmInput?.value || '').trim();
-        if (!receiverId || !text || typeof sendFriendDM !== 'function') {
-          if (dmStatus) dmStatus.textContent = 'Friend select kore text/link likho.';
-          return;
-        }
-        const ok = await sendFriendDM(receiverId, text);
-        if (dmStatus) {
-          dmStatus.textContent = ok ? 'DM sent!' : 'DM blocked (accepted friend lagbe).';
-        }
-        if (ok && dmInput) dmInput.value = '';
       });
 
       window.addEventListener('pulseroom:auth:state_change', async (e) => {
