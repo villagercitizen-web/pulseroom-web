@@ -404,6 +404,10 @@
               .join('');
           }
         }
+        
+        if (typeof renderNotifications === 'function') {
+          renderNotifications(incomingPending);
+        }
 
         const friendIds = (rows || [])
           .filter((r) => r.status === 'accepted')
@@ -466,6 +470,143 @@
           dmStatus.textContent = ok ? 'DM sent!' : 'DM blocked (accepted friend lagbe).';
         }
         if (ok && dmInput) dmInput.value = '';
+      });
+      let matchedPartnerAuthId = null;
+      let matchedPartnerName = 'Stranger';
+      let notifChannel = null;
+
+      const notifBtn = document.getElementById('notifBtn');
+      const notifBadge = document.getElementById('notifBadge');
+      const notifPopover = document.getElementById('notifPopover');
+      const closeNotifBtn = document.getElementById('closeNotifBtn');
+      const notifList = document.getElementById('notifList');
+      const addFriendBanner = document.getElementById('addFriendBanner');
+      const addFriendText = document.getElementById('addFriendText');
+      const popupAddFriendBtn = document.getElementById('popupAddFriendBtn');
+
+      function renderNotifications(incomingPending) {
+        if (notifBadge) {
+          notifBadge.textContent = String(incomingPending.length);
+          notifBadge.style.display = incomingPending.length ? 'inline-block' : 'none';
+        }
+        if (!notifList) return;
+        if (!incomingPending.length) {
+          notifList.textContent = 'No new requests.';
+          return;
+        }
+        notifList.innerHTML = incomingPending
+          .map(
+            (r) => `
+            <div class="row" style="margin-top:8px;">
+              <span>Request from <code>${r.sender_id.slice(0, 8)}...</code></span>
+              <div class="row" style="gap:6px;">
+                <button type="button" data-req="${r.id}" data-act="accepted">Accept</button>
+                <button type="button" class="danger" data-req="${r.id}" data-act="declined">Decline</button>
+              </div>
+            </div>`
+          )
+          .join('');
+      }
+
+      async function subscribeFriendNotifications(myId) {
+        const sb = window.__pulseroomSupabase;
+        if (!sb || !myId) return;
+        if (notifChannel) await sb.removeChannel(notifChannel);
+
+        notifChannel = sb
+          .channel(`friend-req-notif-${myId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: 'INSERT',
+              schema: 'public',
+              table: 'friend_requests',
+              filter: `receiver_id=eq.${myId}`
+            },
+            async () => {
+              if (typeof loadFriendsAndRequests === 'function') {
+                await loadFriendsAndRequests(myId);
+              }
+            }
+          )
+          .subscribe();
+      }
+
+      window.addEventListener('pulseroom:matched', async () => {
+        matchedPartnerAuthId = null;
+        matchedPartnerName = 'Stranger';
+        if (addFriendBanner) addFriendBanner.style.display = 'flex';
+        if (addFriendText) addFriendText.textContent = 'Ei partner-ke Add Friend korte chao?';
+
+        const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
+        if (u && typeof sendFriendInvite === 'function') {
+          await sendFriendInvite(u.id, u.email.split('@')[0]);
+        }
+      });
+
+      window.addEventListener('pulseroom:friend_invite', (e) => {
+        matchedPartnerAuthId = e.detail?.userId || null;
+        matchedPartnerName = e.detail?.username || 'Stranger';
+        if (addFriendBanner) addFriendBanner.style.display = 'flex';
+        if (addFriendText) {
+          addFriendText.textContent = `${matchedPartnerName}-ke friend request pathabe?`;
+        }
+      });
+
+      window.addEventListener('pulseroom:partner_left', () => {
+        matchedPartnerAuthId = null;
+        if (addFriendBanner) addFriendBanner.style.display = 'none';
+      });
+
+      popupAddFriendBtn?.addEventListener('click', async () => {
+        const u = typeof getCurrentUser === 'function' ? await getCurrentUser() : null;
+        if (!u) {
+          authModal?.classList.add('open');
+          authModal?.setAttribute('aria-hidden', 'false');
+          if (authStatus) authStatus.textContent = 'Friend request pathate age Login koro.';
+          return;
+        }
+        if (!matchedPartnerAuthId) {
+          if (addFriendText) addFriendText.textContent = 'Partner ekhono login koreni (ba ID share hoyni).';
+          return;
+        }
+        const ok = await sendFriendRequest(matchedPartnerAuthId);
+        if (addFriendText) {
+          addFriendText.textContent = ok
+            ? `${matchedPartnerName}-ke friend request pathano hoyeche!`
+            : 'Request already sent ba error hoyeche.';
+        }
+      });
+
+      notifBtn?.addEventListener('click', () => {
+        if (!notifPopover) return;
+        notifPopover.style.display =
+          notifPopover.style.display === 'none' ? 'block' : 'none';
+      });
+
+      closeNotifBtn?.addEventListener('click', () => {
+        if (notifPopover) notifPopover.style.display = 'none';
+      });
+
+      notifList?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-req]');
+        if (!btn || typeof respondFriendRequest !== 'function') return;
+        const ok = await respondFriendRequest(btn.dataset.req, btn.dataset.act);
+        if (ok) {
+          const u = await getCurrentUser();
+          if (u && typeof loadFriendsAndRequests === 'function') {
+            await loadFriendsAndRequests(u.id);
+          }
+        }
+      });
+
+      window.addEventListener('pulseroom:auth:state_change', async (e) => {
+        const user = e.detail?.user || null;
+        if (user) {
+          await subscribeFriendNotifications(user.id);
+        } else if (notifBadge) {
+          notifBadge.style.display = 'none';
+        }
       });
     });
   </script>
