@@ -1,5 +1,5 @@
 // ==========================================
-// PulseRoom - Step 3: 1-on-1 Random Matchmaking
+// PulseRoom - Step 3: 1-on-1 Random Matchmaking (Fixed)
 // ==========================================
 
 const SUPABASE_URL = 'https://ofdrxnqjstkswbtulkbl.supabase.co';
@@ -19,6 +19,7 @@ const myGuestId =
 
 let currentRoomId = null;
 let roomChannel = null;
+let roomReady = false;
 let partnerId = null;
 let isSearching = false;
 let matchRetryTimer = null;
@@ -28,7 +29,6 @@ function renderOnlineCount(channel) {
   if (!channel) return;
   const state = channel.presenceState();
   const onlineCount = Object.keys(state).length;
-  console.log('Total Online:', onlineCount);
   const el = document.getElementById('onlineCount');
   if (el) el.textContent = `${onlineCount} online`;
   window.dispatchEvent(
@@ -47,7 +47,6 @@ async function syncPresenceState() {
   });
 }
 
-// Global Presence — strictly single-bind per page lifecycle
 if (!window.__pulseroomGlobalChannel) {
   const ch = supabaseClient.channel('global-presence', {
     config: { presence: { key: myGuestId } }
@@ -90,7 +89,22 @@ function findAvailablePartner() {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-// 1-on-1 Random Match Shuru Kora
+function subscribeChannelAsync(channel) {
+  return new Promise((resolve) => {
+    if (!channel) return resolve(false);
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') resolve(true);
+      if (
+        status === 'CHANNEL_ERROR' ||
+        status === 'TIMED_OUT' ||
+        status === 'CLOSED'
+      ) {
+        resolve(false);
+      }
+    });
+  });
+}
+
 async function startRandomMatch() {
   if (matchRetryTimer) {
     clearTimeout(matchRetryTimer);
@@ -117,12 +131,25 @@ async function startRandomMatch() {
       return;
     }
 
+    if (myGuestId > picked) {
+      matchRetryTimer = setTimeout(tryMatch, 600);
+      return;
+    }
+
     const pairRoom = getPairRoomId(myGuestId, picked);
     partnerId = picked;
     isSearching = false;
     await syncPresenceState();
 
-    await joinRandomChat(pairRoom);
+    const ok = await joinRandomChat(pairRoom);
+    if (!ok || !roomChannel) {
+      partnerId = null;
+      isSearching = true;
+      await syncPresenceState();
+      matchRetryTimer = setTimeout(tryMatch, 1000);
+      return;
+    }
+
     await roomChannel.send({
       type: 'broadcast',
       event: 'pair-invite',
@@ -139,43 +166,42 @@ async function startRandomMatch() {
   await tryMatch();
 }
 
-// Private Pair Room-e Join Kora
 async function joinRandomChat(roomId) {
   if (roomChannel) {
     await supabaseClient.removeChannel(roomChannel);
     roomChannel = null;
   }
 
+  roomReady = false;
   currentRoomId = roomId;
 
-  roomChannel = supabaseClient.channel(`room_${roomId}`, {
-    config: { broadcast: { self: false } }
+  const ch = supabaseClient.channel(`room_${roomId}`, {
+    config: { broadcast: { self: false, ack: true } }
   });
 
-  roomChannel
-    .on('broadcast', { event: 'pair-invite' }, async ({ payload }) => {
-      if (payload?.to !== myGuestId) return;
-      if (partnerId && partnerId !== payload.from) return;
+  ch.on('broadcast', { event: 'pair-invite' }, async ({ payload }) => {
+    if (payload?.to !== myGuestId) return;
+    if (partnerId && partnerId !== payload.from) return;
 
-      if (matchRetryTimer) {
-        clearTimeout(matchRetryTimer);
-        matchRetryTimer = null;
-      }
+    if (matchRetryTimer) {
+      clearTimeout(matchRetryTimer);
+      matchRetryTimer = null;
+    }
 
-      partnerId = payload.from;
-      isSearching = false;
-      await syncPresenceState();
+    partnerId = payload.from;
+    isSearching = false;
+    await syncPresenceState();
 
-      if (currentRoomId !== payload.roomId) {
-        await joinRandomChat(payload.roomId);
-      }
+    if (currentRoomId !== payload.roomId) {
+      await joinRandomChat(payload.roomId);
+    }
 
-      window.dispatchEvent(
-        new CustomEvent('pulseroom:matched', {
-          detail: { partnerId, roomId: payload.roomId }
-        })
-      );
-    })
+    window.dispatchEvent(
+      new CustomEvent('pulseroom:matched', {
+        detail: { partnerId, roomId: payload.roomId }
+      })
+    );
+  })
     .on('broadcast', { event: 'partner-left' }, async ({ payload }) => {
       if (payload?.from === partnerId) {
         await leaveAndWipeChat({ keepSearching: false });
@@ -183,19 +209,22 @@ async function joinRandomChat(roomId) {
       }
     })
     .on('broadcast', { event: 'chat-message' }, ({ payload }) => {
-      if (payload?.sender === myGuestId) return;
-      if (partnerId && payload?.sender !== partnerId) return;
+      if (!payload || payload.sender === myGuestId) return;
+      if (partnerId && payload.sender !== partnerId) return;
       window.dispatchEvent(
         new CustomEvent('pulseroom:message', { detail: payload })
       );
-    })
-    .subscribe();
+    });
+
+  roomChannel = ch;
+  const subscribed = await subscribeChannelAsync(ch);
+  roomReady = subscribed;
+  return subscribed;
 }
 
-// Message Pathano (Shudhu Matched Partner-er Room-e)
 async function sendMessage(text) {
-  if (!roomChannel || !partnerId || !text.trim()) return false;
-  await roomChannel.send({
+  if (!roomChannel || !roomReady || !partnerId || !text.trim()) return false;
+  const res = await roomChannel.send({
     type: 'broadcast',
     event: 'chat-message',
     payload: {
@@ -205,17 +234,16 @@ async function sendMessage(text) {
       time: new Date().toISOString()
     }
   });
-  return true;
+  return res === 'ok';
 }
 
-// Auto-Delete & Leave (Next / Close click korle)
 async function leaveAndWipeChat({ keepSearching = false } = {}) {
   if (matchRetryTimer) {
     clearTimeout(matchRetryTimer);
     matchRetryTimer = null;
   }
 
-  if (roomChannel && partnerId) {
+  if (roomChannel && partnerId && roomReady) {
     try {
       await roomChannel.send({
         type: 'broadcast',
@@ -230,11 +258,11 @@ async function leaveAndWipeChat({ keepSearching = false } = {}) {
     roomChannel = null;
   }
 
+  roomReady = false;
   currentRoomId = null;
   partnerId = null;
   isSearching = keepSearching;
   await syncPresenceState();
-  console.log('Chat ended & wiped from memory!');
 }
 
 window.addEventListener('beforeunload', () => {
