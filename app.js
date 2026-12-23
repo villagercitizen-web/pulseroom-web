@@ -2,41 +2,62 @@
 // PulseRoom - Step 3: Guest Mode & Random Chat
 // ==========================================
 
-// 1. Tomar Supabase Project URL ar Publishable/Anon Key ekhane bosao
-// Project URL dekhte hobe: https://<project-ref>.supabase.co
+// 1. Supabase Project URL ar Publishable/Anon Key
 const SUPABASE_URL = 'https://ofdrxnqjstkswbtulkbl.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_JnM5Pwg07t7hz1LxAwZD7Q_C0bOj0Pp';
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabaseClient =
+  window.__pulseroomSupabase ||
+  (window.__pulseroomSupabase = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  ));
+
 // 2. Guest-er jonno temporary random ID toiri
-let myGuestId = 'guest_' + Math.random().toString(36).substring(2, 10);
+const myGuestId =
+  window.__pulseroomGuestId ||
+  (window.__pulseroomGuestId =
+    'guest_' + Math.random().toString(36).substring(2, 10));
+
 let currentRoomId = null;
 let roomChannel = null;
 
 // 3. Global Presence (Online koyjon ache seta gonar jonno)
-// 3. Global Presence (Online koyjon ache seta gonar jonno)
-const globalChannel = supabaseClient.channel('global-presence', {
-  config: { presence: { key: myGuestId } }
-});
-
-function updateOnlineCount() {
-  const state = globalChannel.presenceState();
+function updateOnlineCount(channel) {
+  if (!channel) return;
+  const state = channel.presenceState();
   const onlineCount = Object.keys(state).length;
   console.log('Total Online:', onlineCount);
   const el = document.getElementById('onlineCount');
   if (el) el.textContent = `${onlineCount} online`;
 }
 
-globalChannel
-  .on('presence', { event: 'sync' }, updateOnlineCount)
-  .subscribe(async (status) => {
-    if (status === 'SUBSCRIBED') {
-      await globalChannel.track({ user_id: myGuestId, role: 'guest' });
-      updateOnlineCount();
-    }
-  });
+const globalChannel =
+  window.__pulseroomGlobalChannel ||
+  (window.__pulseroomGlobalChannel = supabaseClient.channel('global-presence', {
+    config: { presence: { key: myGuestId } }
+  }));
+
+if (!globalChannel.__pulseroomBound) {
+  globalChannel.__pulseroomBound = true;
+
+  globalChannel
+    .on('presence', { event: 'sync' }, () => updateOnlineCount(globalChannel))
+    .subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await globalChannel.track({ user_id: myGuestId, role: 'guest' });
+        updateOnlineCount(globalChannel);
+      }
+    });
+}
+
 // 4. Random Room-e Join kora (Text-Only Broadcast)
-function joinRandomChat(roomId) {
+async function joinRandomChat(roomId) {
+  if (roomChannel) {
+    await supabaseClient.removeChannel(roomChannel);
+    roomChannel = null;
+  }
+
   currentRoomId = roomId;
 
   roomChannel = supabaseClient.channel(`room_${roomId}`, {
@@ -46,6 +67,9 @@ function joinRandomChat(roomId) {
   roomChannel
     .on('broadcast', { event: 'chat-message' }, (payload) => {
       console.log('New message:', payload.payload);
+      window.dispatchEvent(
+        new CustomEvent('pulseroom:message', { detail: payload.payload })
+      );
     })
     .subscribe();
 }
@@ -56,7 +80,11 @@ async function sendMessage(text) {
   await roomChannel.send({
     type: 'broadcast',
     event: 'chat-message',
-    payload: { sender: myGuestId, text: text, time: new Date().toISOString() }
+    payload: {
+      sender: myGuestId,
+      text: text.trim(),
+      time: new Date().toISOString()
+    }
   });
 }
 
@@ -71,5 +99,8 @@ async function leaveAndWipeChat() {
 }
 
 window.addEventListener('beforeunload', () => {
-  leaveAndWipeChat();
+  if (roomChannel) {
+    supabaseClient.removeChannel(roomChannel);
+    roomChannel = null;
+  }
 });
