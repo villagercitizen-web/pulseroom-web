@@ -2,91 +2,231 @@
 // PulseRoom - Step 4: Auth, Profile & Friends
 // ==========================================
 
-// 1. Sign Up / Login (Email + Password)
+function getSupabase() {
+  const client = window.__pulseroomSupabase || window.supabaseClient;
+  if (!client) {
+    throw new Error('Supabase client is not initialized yet.');
+  }
+  return client;
+}
+
+function emitAuthEvent(type, detail = {}) {
+  window.dispatchEvent(new CustomEvent(`pulseroom:auth:${type}`, { detail }));
+}
+
+function isSafeUrl(url) {
+  if (!url) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+// 1. Sign Up / Login / Logout (Email + Password)
 async function signUpUser(email, password, username) {
-  const { data, error } = await supabaseClient.auth.signUp({ email, password });
-  if (error) return console.error('Sign up error:', error.message);
+  const supabase = getSupabase();
+  const cleanEmail = (email || '').trim();
+  const cleanUsername = (username || '').trim().toLowerCase();
+
+  if (!cleanEmail || !password || !cleanUsername) {
+    console.error('Sign up error: email, password, and username are required.');
+    return null;
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password
+  });
+
+  if (error) {
+    console.error('Sign up error:', error.message);
+    emitAuthEvent('error', { action: 'signup', message: error.message });
+    return null;
+  }
 
   if (data.user) {
-    // profiles table-e row toiri (default public)
-    const { error: profileErr } = await supabaseClient.from('profiles').insert({
-      id: data.user.id,
-      username: username.toLowerCase(),
-      display_name: username,
-      is_public: true
-    });
-    if (profileErr) console.error('Profile error:', profileErr.message);
+    // Session thakle profile row upsert kora jabe; email confirmation pending thakle RLS block korte pare
+    const { error: profileErr } = await supabase
+      .from('profiles')
+      .upsert(
+        {
+          id: data.user.id,
+          username: cleanUsername,
+          display_name: (username || '').trim(),
+          is_public: true
+        },
+        { onConflict: 'id' }
+      );
+
+    if (profileErr) {
+      console.warn('Profile upsert note:', profileErr.message);
+    }
   }
+
   console.log('Signed up! Check email if confirmation is enabled.');
+  emitAuthEvent('signup', { user: data.user || null });
+  return data.user || null;
 }
 
 async function loginUser(email, password) {
-  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-  if (error) return console.error('Login error:', error.message);
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: (email || '').trim(),
+    password
+  });
+
+  if (error) {
+    console.error('Login error:', error.message);
+    emitAuthEvent('error', { action: 'login', message: error.message });
+    return null;
+  }
+
   console.log('Logged in as:', data.user.email);
+  emitAuthEvent('login', { user: data.user });
+  return data.user;
 }
 
 async function logoutUser() {
-  await supabaseClient.auth.signOut();
+  const supabase = getSupabase();
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    console.error('Logout error:', error.message);
+    return false;
+  }
   console.log('Logged out.');
+  emitAuthEvent('logout', {});
+  return true;
+}
+
+async function getCurrentUser() {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.getUser();
+  if (error) return null;
+  return data.user || null;
 }
 
 // 2. Profile Public / Private Toggle
 async function setProfileVisibility(isPublic) {
-  const { data: { user } } = await supabaseClient.auth.getUser();
-  if (!user) return console.log('Login lagbe!');
+  const supabase = getSupabase();
+  const user = await getCurrentUser();
+  if (!user) {
+    console.log('Login lagbe!');
+    return false;
+  }
 
-  const { error } = await supabaseClient
+  const { error } = await supabase
     .from('profiles')
-    .update({ is_public: isPublic })
+    .update({ is_public: Boolean(isPublic) })
     .eq('id', user.id);
 
-  if (error) return console.error('Visibility update error:', error.message);
+  if (error) {
+    console.error('Visibility update error:', error.message);
+    return false;
+  }
+
   console.log('Profile visibility updated:', isPublic ? 'Public' : 'Private');
+  emitAuthEvent('visibility', { isPublic: Boolean(isPublic) });
+  return true;
 }
 
-// 3. Friend Request Pathano (Chat-er majhe Add Friend dile)
+// 3. Friend Request Pathano
 async function sendFriendRequest(receiverId) {
-  const { data: { user } } = await supabaseClient.auth.getUser();
-  if (!user) return console.log('Friend request pathate login koro!');
+  const supabase = getSupabase();
+  const user = await getCurrentUser();
+  if (!user) {
+    console.log('Friend request pathate login koro!');
+    return false;
+  }
 
-  const { error } = await supabaseClient.from('friend_requests').insert({
+  if (!receiverId || receiverId === user.id) {
+    console.error('Request error: invalid receiverId.');
+    return false;
+  }
+
+  const { error } = await supabase.from('friend_requests').insert({
     sender_id: user.id,
     receiver_id: receiverId,
     status: 'pending'
   });
 
-  if (error) return console.error('Request error:', error.message);
+  if (error) {
+    console.error('Request error:', error.message);
+    return false;
+  }
+
   console.log('Friend request sent!');
+  emitAuthEvent('friend_request_sent', { receiverId });
+  return true;
 }
 
 // 4. Friend Request Accept / Decline Kora
 async function respondFriendRequest(requestId, action) {
-  // action: 'accepted' ba 'declined'
-  const { error } = await supabaseClient
+  const supabase = getSupabase();
+  const user = await getCurrentUser();
+  if (!user) {
+    console.log('Login lagbe!');
+    return false;
+  }
+
+  if (!['accepted', 'declined'].includes(action)) {
+    console.error('Response error: action must be "accepted" or "declined".');
+    return false;
+  }
+
+  const { error } = await supabase
     .from('friend_requests')
     .update({ status: action })
-    .eq('id', requestId);
+    .eq('id', requestId)
+    .eq('receiver_id', user.id);
 
-  if (error) return console.error('Response error:', error.message);
+  if (error) {
+    console.error('Response error:', error.message);
+    return false;
+  }
+
   console.log('Request updated:', action);
+  emitAuthEvent('friend_request_updated', { requestId, action });
+  return true;
 }
 
 // 5. Saved Friend-er Sathe Private DM Pathano (Link / Text)
 async function sendFriendDM(receiverId, content, mediaUrl = null) {
-  const { data: { user } } = await supabaseClient.auth.getUser();
-  if (!user) return console.log('DM pathate login koro!');
+  const supabase = getSupabase();
+  const user = await getCurrentUser();
+  if (!user) {
+    console.log('DM pathate login koro!');
+    return false;
+  }
 
-  const isLink = /https?:\/\/\S+/i.test(content || '');
+  const cleanContent = (content || '').trim();
+  if (!receiverId || (!cleanContent && !mediaUrl)) {
+    console.error('DM error: receiverId and content or mediaUrl required.');
+    return false;
+  }
 
-  const { error } = await supabaseClient.from('direct_messages').insert({
+  if (!isSafeUrl(mediaUrl)) {
+    console.error('DM error: unsafe mediaUrl protocol.');
+    return false;
+  }
+
+  const isLink = /(https?:\/\/\S+|www\.\S+)/i.test(cleanContent) || Boolean(mediaUrl);
+
+  const { error } = await supabase.from('direct_messages').insert({
     sender_id: user.id,
     receiver_id: receiverId,
-    content: content,
+    content: cleanContent,
     media_url: mediaUrl,
     is_link: isLink
   });
 
-  if (error) return console.error('DM error:', error.message);
+  if (error) {
+    console.error('DM error:', error.message);
+    return false;
+  }
+
   console.log('DM sent!');
+  emitAuthEvent('dm_sent', { receiverId, isLink });
+  return true;
 }
