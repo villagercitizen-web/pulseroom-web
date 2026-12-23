@@ -24,7 +24,6 @@ function isSafeUrl(url) {
   }
 }
 
-// 1. Sign Up / Login / Logout (Email + Password)
 async function signUpUser(email, password, username) {
   const supabase = getSupabase();
   const cleanEmail = (email || '').trim();
@@ -104,12 +103,13 @@ async function logoutUser() {
 
 async function getCurrentUser() {
   const supabase = getSupabase();
+  const { data: sessData } = await supabase.auth.getSession();
+  if (!sessData?.session) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error) return null;
   return data.user || null;
 }
 
-// 2. Profile Public / Private Toggle
 async function setProfileVisibility(isPublic) {
   const supabase = getSupabase();
   const user = await getCurrentUser();
@@ -133,7 +133,6 @@ async function setProfileVisibility(isPublic) {
   return true;
 }
 
-// 3. Friend Request Pathano
 async function sendFriendRequest(receiverId) {
   const supabase = getSupabase();
   const user = await getCurrentUser();
@@ -144,6 +143,31 @@ async function sendFriendRequest(receiverId) {
 
   if (!receiverId || receiverId === user.id) {
     console.error('Request error: invalid receiverId.');
+    return false;
+  }
+
+  // Check if either direction already exists
+  const { data: existing } = await supabase
+    .from('friend_requests')
+    .select('id, status, sender_id, receiver_id')
+    .or(
+      `and(sender_id.eq.${user.id},receiver_id.eq.${receiverId}),and(sender_id.eq.${receiverId},receiver_id.eq.${user.id})`
+    )
+    .limit(1);
+
+  if (existing && existing.length > 0) {
+    const row = existing[0];
+    if (row.receiver_id === user.id && row.status === 'pending') {
+      const { error: accErr } = await supabase
+        .from('friend_requests')
+        .update({ status: 'accepted' })
+        .eq('id', row.id)
+        .eq('receiver_id', user.id);
+      if (!accErr) {
+        emitAuthEvent('friend_request_updated', { requestId: row.id, action: 'accepted' });
+        return true;
+      }
+    }
     return false;
   }
 
@@ -163,7 +187,6 @@ async function sendFriendRequest(receiverId) {
   return true;
 }
 
-// 4. Friend Request Accept / Decline Kora
 async function respondFriendRequest(requestId, action) {
   const supabase = getSupabase();
   const user = await getCurrentUser();
@@ -193,7 +216,6 @@ async function respondFriendRequest(requestId, action) {
   return true;
 }
 
-// 5. Saved Friend-er Sathe Private DM Pathano (Link / Text)
 async function sendFriendDM(receiverId, content, mediaUrl = null) {
   const supabase = getSupabase();
   const user = await getCurrentUser();
@@ -232,7 +254,7 @@ async function sendFriendDM(receiverId, content, mediaUrl = null) {
   emitAuthEvent('dm_sent', { receiverId, isLink });
   return true;
 }
-// Reload / Email Confirmation-er por Auth state sync
+
 (() => {
   try {
     const supabase = getSupabase();
