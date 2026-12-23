@@ -1,5 +1,5 @@
 // ==========================================
-// PulseRoom - Step 4: Auth, Profile & Friends
+// PulseRoom - Auth & Profile Helpers
 // ==========================================
 
 function getSupabase() {
@@ -12,16 +12,6 @@ function getSupabase() {
 
 function emitAuthEvent(type, detail = {}) {
   window.dispatchEvent(new CustomEvent(`pulseroom:auth:${type}`, { detail }));
-}
-
-function isSafeUrl(url) {
-  if (!url) return true;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
 }
 
 async function signUpUser(email, password, username) {
@@ -66,7 +56,6 @@ async function signUpUser(email, password, username) {
     }
   }
 
-  console.log('Signed up! Check email if confirmation is enabled.');
   emitAuthEvent('signup', { user: data.user || null });
   return data.user || null;
 }
@@ -84,7 +73,6 @@ async function loginUser(email, password) {
     return null;
   }
 
-  console.log('Logged in as:', data.user.email);
   emitAuthEvent('login', { user: data.user });
   return data.user;
 }
@@ -96,7 +84,6 @@ async function logoutUser() {
     console.error('Logout error:', error.message);
     return false;
   }
-  console.log('Logged out.');
   emitAuthEvent('logout', {});
   return true;
 }
@@ -108,140 +95,6 @@ async function getCurrentUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error) return null;
   return data.user || null;
-}
-
-async function setProfileVisibility(isPublic) {
-  const supabase = getSupabase();
-  const user = await getCurrentUser();
-  if (!user) {
-    console.log('Login lagbe!');
-    return false;
-  }
-
-  const { error } = await supabase
-    .from('profiles')
-    .update({ is_public: Boolean(isPublic) })
-    .eq('id', user.id);
-
-  if (error) {
-    console.error('Visibility update error:', error.message);
-    return false;
-  }
-
-  console.log('Profile visibility updated:', isPublic ? 'Public' : 'Private');
-  emitAuthEvent('visibility', { isPublic: Boolean(isPublic) });
-  return true;
-}
-
-async function sendFriendRequest(receiverId) {
-  const supabase = getSupabase();
-  const user = await getCurrentUser();
-  if (!user) {
-    console.log('Friend request pathate login koro!');
-    return { ok: false, reason: 'login_required' };
-  }
-
-  if (!receiverId || receiverId === user.id) {
-    return { ok: false, reason: 'invalid_target' };
-  }
-
-  const { data: existing, error: checkErr } = await supabase
-    .from('friend_requests')
-    .select('id, status, sender_id, receiver_id')
-    .or(
-      `and(sender_id.eq.${user.id},receiver_id.eq.${receiverId}),and(sender_id.eq.${receiverId},receiver_id.eq.${user.id})`
-    )
-    .limit(1);
-
-  if (!checkErr && existing && existing.length > 0) {
-    const row = existing[0];
-    if (row.status === 'accepted') return { ok: false, reason: 'already_friends' };
-    if (row.sender_id === user.id) return { ok: false, reason: 'already_sent' };
-    return { ok: false, reason: 'incoming_pending' };
-  }
-
-  const { error } = await supabase.from('friend_requests').insert({
-    sender_id: user.id,
-    receiver_id: receiverId,
-    status: 'pending'
-  });
-
-  if (error) {
-    console.error('Request error:', error.message);
-    return { ok: false, reason: error.code === '23505' ? 'already_sent' : 'db_error' };
-  }
-
-  console.log('Friend request sent!');
-  emitAuthEvent('friend_request_sent', { receiverId });
-  return { ok: true, reason: 'sent' };
-}
-
-async function respondFriendRequest(requestId, action) {
-  const supabase = getSupabase();
-  const user = await getCurrentUser();
-  if (!user) {
-    console.log('Login lagbe!');
-    return false;
-  }
-
-  if (!['accepted', 'declined'].includes(action)) {
-    console.error('Response error: action must be "accepted" or "declined".');
-    return false;
-  }
-
-  const { error } = await supabase
-    .from('friend_requests')
-    .update({ status: action })
-    .eq('id', requestId)
-    .eq('receiver_id', user.id);
-
-  if (error) {
-    console.error('Response error:', error.message);
-    return false;
-  }
-
-  console.log('Request updated:', action);
-  emitAuthEvent('friend_request_updated', { requestId, action });
-  return true;
-}
-
-async function sendFriendDM(receiverId, content, mediaUrl = null) {
-  const supabase = getSupabase();
-  const user = await getCurrentUser();
-  if (!user) {
-    console.log('DM pathate login koro!');
-    return false;
-  }
-
-  const cleanContent = (content || '').trim();
-  if (!receiverId || (!cleanContent && !mediaUrl)) {
-    console.error('DM error: receiverId and content or mediaUrl required.');
-    return false;
-  }
-
-  if (!isSafeUrl(mediaUrl)) {
-    console.error('DM error: unsafe mediaUrl protocol.');
-    return false;
-  }
-
-  const isLink = /(https?:\/\/\S+|www\.\S+)/i.test(cleanContent) || Boolean(mediaUrl);
-
-  const { error } = await supabase.from('direct_messages').insert({
-    sender_id: user.id,
-    receiver_id: receiverId,
-    content: cleanContent,
-    media_url: mediaUrl,
-    is_link: isLink
-  });
-
-  if (error) {
-    console.error('DM error:', error.message);
-    return false;
-  }
-
-  console.log('DM sent!');
-  emitAuthEvent('dm_sent', { receiverId, isLink });
-  return true;
 }
 
 (() => {
