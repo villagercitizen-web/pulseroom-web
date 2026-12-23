@@ -242,6 +242,31 @@
       let notifChannel = null;
       let inviteTimer = null;
 
+      function formatFriendRequestError(res, partnerLabel = 'Partner') {
+        if (!res || typeof res !== 'object') {
+          return 'Request pathate somossa hoyeche (console check koro).';
+        }
+        if (res.ok) {
+          return `${partnerLabel}-ke friend request pathano hoyeche!`;
+        }
+        if (res.reason === 'already_friends') {
+          return `${partnerLabel} already tomar friend.`;
+        }
+        if (res.reason === 'already_sent') {
+          return 'Request agei pathano hoyeche.';
+        }
+        if (res.reason === 'incoming_pending') {
+          return `${partnerLabel}-er request 🔔 bell-e ache, okhan theke Accept koro.`;
+        }
+        if (res.reason === 'invalid_target') {
+          return 'Invalid receiver ID (nijer ID-te request jay na).';
+        }
+        if (res.reason === 'login_required') {
+          return 'Friend request pathate age Login koro.';
+        }
+        return 'Request pathate somossa hoyeche (check UUID/RLS).';
+      }
+
       function appendMsg(text, type = 'them') {
         if (!chatBox) return;
         const div = document.createElement('div');
@@ -505,11 +530,9 @@
           if (addFriendText) addFriendText.textContent = 'Partner ekhono login koreni (ba ID share hoyni).';
           return;
         }
-        const ok = await sendFriendRequest(matchedPartnerAuthId);
+        const res = await sendFriendRequest(matchedPartnerAuthId);
         if (addFriendText) {
-          addFriendText.textContent = ok
-            ? `${matchedPartnerName}-ke friend request pathano hoyeche!`
-            : 'Request already sent / connected ba error hoyeche.';
+          addFriendText.textContent = formatFriendRequestError(res, matchedPartnerName);
         }
       });
 
@@ -574,8 +597,8 @@
       sendReqBtn?.addEventListener('click', async () => {
         const targetId = (friendUserInput?.value || '').trim();
         if (!targetId || typeof sendFriendRequest !== 'function') return;
-        const ok = await sendFriendRequest(targetId);
-        if (dmStatus) dmStatus.textContent = ok ? 'Friend request sent!' : 'Request failed (check UUID/RLS).';
+        const res = await sendFriendRequest(targetId);
+        if (dmStatus) dmStatus.textContent = formatFriendRequestError(res, 'User');
       });
 
       async function handleRequestDecision(btn) {
