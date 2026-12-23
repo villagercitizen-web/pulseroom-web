@@ -67,8 +67,6 @@ if (!window.__pulseroomGlobalChannel) {
   });
 }
 
-const globalChannel = window.__pulseroomGlobalChannel;
-
 function getPairRoomId(idA, idB) {
   return 'pair_' + [idA, idB].sort().join('__');
 }
@@ -237,18 +235,20 @@ async function joinRandomChat(roomId) {
       await leaveAndWipeChat({ keepSearching: false });
       window.dispatchEvent(new CustomEvent('pulseroom:partner_left'));
     }
-  }).on('broadcast', { event: 'chat-message' }, ({ payload }) => {
-    if (!payload || payload.sender === myGuestId) return;
-    if (partnerId && payload.sender !== partnerId) return;
-    window.dispatchEvent(
-      new CustomEvent('pulseroom:message', { detail: payload })
-    );
-    }).on('broadcast', { event: 'friend-invite' }, ({ payload }) => {
-    if (!payload || payload.fromGuestId === myGuestId) return;
-    window.dispatchEvent(
-      new CustomEvent('pulseroom:friend_invite', { detail: payload })
-    );
-  });
+  })
+    .on('broadcast', { event: 'chat-message' }, ({ payload }) => {
+      if (!payload || payload.sender === myGuestId) return;
+      if (partnerId && payload.sender !== partnerId) return;
+      window.dispatchEvent(
+        new CustomEvent('pulseroom:message', { detail: payload })
+      );
+    })
+    .on('broadcast', { event: 'friend-invite' }, ({ payload }) => {
+      if (!payload || payload.fromGuestId === myGuestId) return;
+      window.dispatchEvent(
+        new CustomEvent('pulseroom:friend_invite', { detail: payload })
+      );
+    });
 
   roomChannel = ch;
   const subscribed = await subscribeChannelAsync(ch);
@@ -266,6 +266,21 @@ async function sendMessage(text) {
       to: partnerId,
       text: text.trim(),
       time: new Date().toISOString()
+    }
+  });
+  return res === 'ok' || res === undefined;
+}
+
+async function sendFriendInvite(userId, username = '') {
+  if (!roomChannel || !roomReady || !partnerId || !userId) return false;
+  const res = await roomChannel.send({
+    type: 'broadcast',
+    event: 'friend-invite',
+    payload: {
+      fromGuestId: myGuestId,
+      toGuestId: partnerId,
+      userId,
+      username
     }
   });
   return res === 'ok' || res === undefined;
@@ -307,17 +322,3 @@ window.addEventListener('beforeunload', () => {
     roomChannel = null;
   }
 });
-async function sendFriendInvite(userId, username = '') {
-  if (!roomChannel || !roomReady || !partnerId || !userId) return false;
-  const res = await roomChannel.send({
-    type: 'broadcast',
-    event: 'friend-invite',
-    payload: {
-      fromGuestId: myGuestId,
-      toGuestId: partnerId,
-      userId,
-      username
-    }
-  });
-  return res === 'ok' || res === undefined;
-}
